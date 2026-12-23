@@ -1,0 +1,12 @@
+J2Net
+Copyright 2026 Efe Güldal
+
+src/J2Net/ShimLog.cs implements the fdlibm logarithm algorithm (the results Java's StrictMath.log is defined by):
+  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+  Developed at SunSoft, a Sun Microsystems, Inc. business.
+  Permission to use, copy, modify, and distribute this software is freely granted,
+  provided that this notice is preserved.
+
+No OpenJDK source code is included or adapted; see PROVENANCE.md.
+Java and OpenJDK are trademarks or registered trademarks of Oracle and/or its affiliates.
+This project is not affiliated with or endorsed by Oracle.

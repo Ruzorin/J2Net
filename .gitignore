@@ -1,0 +1,6 @@
+bin/
+obj/
+tests/out/
+tests/libs/*.jar
+*.j2net-cache/
+.j2net-cache/

@@ -1,0 +1,87 @@
+HM default: init=0 size1->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(0): init=0 size1->2 size2->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(1): init=0 size1->2 size2->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(2): init=0 size1->2 size2->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(3): init=0 size1->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(5): init=0 size1->8 size7->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(12): init=0 size1->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(13): init=0 size1->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(16): init=0 size1->16 size13->32 size25->64 size49->128 size97->256 size193->512
+HM(17): init=0 size1->32 size25->64 size49->128 size97->256 size193->512
+HM(33): init=0 size1->64 size49->128 size97->256 size193->512
+HM(100): init=0 size1->128 size97->256 size193->512
+HM(1,0.5): init=0 size1->2 size2->4 size3->8 size5->16 size9->32 size17->64 size33->128 size65->256 size129->512 size257->1024
+HM(16,0.5): init=0 size1->16 size9->32 size17->64 size33->128 size65->256 size129->512 size257->1024
+HM(10,0.5): init=0 size1->16 size9->32 size17->64 size33->128 size65->256 size129->512 size257->1024
+HM(1,0.6): init=0 size1->2 size2->4 size3->8 size5->16 size10->32 size19->64 size37->128 size73->256 size145->512 size289->1024
+HM(16,0.6): init=0 size1->16 size10->32 size19->64 size37->128 size73->256 size145->512 size289->1024
+HM(10,0.6): init=0 size1->16 size10->32 size19->64 size37->128 size73->256 size145->512 size289->1024
+HM(1,1.0): init=0 size1->1 size2->2 size3->4 size5->8 size9->16 size17->32 size33->64 size65->128 size129->256 size257->512
+HM(16,1.0): init=0 size1->16 size17->32 size33->64 size65->128 size129->256 size257->512
+HM(10,1.0): init=0 size1->16 size17->32 size33->64 size65->128 size129->256 size257->512
+HM(1,2.0): init=0 size1->1 size3->2 size5->4 size9->8 size17->16 size33->32 size65->64 size129->128 size257->256
+HM(16,2.0): init=0 size1->16 size33->32 size65->64 size129->128 size257->256
+HM(10,2.0): init=0 size1->16 size33->32 size65->64 size129->128 size257->256
+HM(1,0.3): init=0 size1->2 size2->4 size3->8 size4->16 size5->32 size9->64 size17->128 size33->256 size65->512 size129->1024 size257->2048
+HM(16,0.3): init=0 size1->16 size5->32 size9->64 size17->128 size33->256 size65->512 size129->1024 size257->2048
+HM(10,0.3): init=0 size1->16 size5->32 size9->64 size17->128 size33->256 size65->512 size129->1024 size257->2048
+copy s=0 ctor=0 putAll=0 putAll64=0 pre12+putAll=16 dup12+putAll=16 cloneEmpty=0 clone256=0 newHashMap=0 HS(coll)=0 LHS(coll)=0 HS.newHashSet=0
+copy s=1 ctor=2 putAll=2 putAll64=64 pre12+putAll=32 dup12+putAll=16 cloneEmpty=0 clone256=2 newHashMap=2 HS(coll)=16 LHS(coll)=16 HS.newHashSet=2
+copy s=5 ctor=8 putAll=8 putAll64=64 pre12+putAll=32 dup12+putAll=16 cloneEmpty=0 clone256=8 newHashMap=8 HS(coll)=16 LHS(coll)=16 HS.newHashSet=8
+copy s=6 ctor=8 putAll=8 putAll64=64 pre12+putAll=32 dup12+putAll=16 cloneEmpty=0 clone256=8 newHashMap=8 HS(coll)=16 LHS(coll)=16 HS.newHashSet=8
+copy s=11 ctor=16 putAll=16 putAll64=64 pre12+putAll=32 dup12+putAll=16 cloneEmpty=0 clone256=16 newHashMap=16 HS(coll)=16 LHS(coll)=16 HS.newHashSet=16
+copy s=12 ctor=16 putAll=16 putAll64=64 pre12+putAll=32 dup12+putAll=16 cloneEmpty=0 clone256=16 newHashMap=16 HS(coll)=16 LHS(coll)=16 HS.newHashSet=16
+copy s=13 ctor=32 putAll=32 putAll64=64 pre12+putAll=64 dup12+putAll=32 cloneEmpty=0 clone256=32 newHashMap=32 HS(coll)=32 LHS(coll)=32 HS.newHashSet=32
+copy s=24 ctor=32 putAll=32 putAll64=64 pre12+putAll=64 dup12+putAll=32 cloneEmpty=0 clone256=32 newHashMap=32 HS(coll)=32 LHS(coll)=32 HS.newHashSet=32
+copy s=25 ctor=64 putAll=64 putAll64=64 pre12+putAll=64 dup12+putAll=64 cloneEmpty=0 clone256=64 newHashMap=64 HS(coll)=64 LHS(coll)=64 HS.newHashSet=64
+copy s=48 ctor=64 putAll=64 putAll64=64 pre12+putAll=128 dup12+putAll=64 cloneEmpty=0 clone256=64 newHashMap=64 HS(coll)=64 LHS(coll)=64 HS.newHashSet=64
+copy s=49 ctor=128 putAll=128 putAll64=128 pre12+putAll=128 dup12+putAll=128 cloneEmpty=0 clone256=128 newHashMap=128 HS(coll)=128 LHS(coll)=128 HS.newHashSet=128
+copy s=100 ctor=256 putAll=256 putAll64=256 pre12+putAll=256 dup12+putAll=256 cloneEmpty=0 clone256=256 newHashMap=256 HS(coll)=256 LHS(coll)=256 HS.newHashSet=256
+after clear cap=256
+put put: size1->16 size13->32 size25->64 size49->128
+cia cia: size1->16 size14->32 size26->64 size50->128
+merge merge: size1->16 size14->32 size26->64 size50->128
+compute compute: size1->16 size14->32 size26->64 size50->128
+cianull cianull: size1->16 size13->32
+CHM default: init=0 size1->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(0): init=0 size1->2 size2->4 size3->8 size6->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(1): init=0 size1->2 size2->4 size3->8 size6->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(2): init=0 size1->4 size3->8 size6->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(5): init=0 size1->8 size6->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(10): init=0 size1->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(11): init=0 size1->16 size12->32 size24->64 size48->128 size96->256 size192->512
+CHM(12): init=0 size1->32 size24->64 size48->128 size96->256 size192->512
+CHM(16): init=0 size1->32 size24->64 size48->128 size96->256 size192->512
+CHM(20): init=0 size1->32 size24->64 size48->128 size96->256 size192->512
+CHM(40): init=0 size1->64 size48->128 size96->256 size192->512
+CHM(100): init=0 size1->256 size192->512
+CHM(16,0.5): init=0 size1->64 size48->128 size96->256 size192->512 | CHM(16,0.5,8): init=0 size1->256 size192->512
+CHM(16,1.0): init=0 size1->32 size24->64 size48->128 size96->256 size192->512 | CHM(16,1.0,8): init=0 size1->128 size96->256 size192->512
+CHM(16,2.0): init=0 size1->16 size12->32 size24->64 size48->128 size96->256 size192->512 | CHM(16,2.0,8): init=0 size1->64 size48->128 size96->256 size192->512
+CHM copy s=0 ctor=0 putAll=0 pre6+putAll=32
+CHM copy s=1 ctor=2 putAll=16 pre6+putAll=32
+CHM copy s=5 ctor=8 putAll=16 pre6+putAll=64
+CHM copy s=6 ctor=16 putAll=16 pre6+putAll=64
+CHM copy s=7 ctor=16 putAll=16 pre6+putAll=64
+CHM copy s=10 ctor=16 putAll=16 pre6+putAll=64
+CHM copy s=11 ctor=16 putAll=16 pre6+putAll=64
+CHM copy s=12 ctor=32 putAll=32 pre6+putAll=64
+CHM copy s=13 ctor=32 putAll=32 pre6+putAll=64
+CHM copy s=21 ctor=32 putAll=32 pre6+putAll=128
+CHM copy s=22 ctor=32 putAll=32 pre6+putAll=128
+CHM copy s=24 ctor=64 putAll=64 pre6+putAll=128
+CHM copy s=43 ctor=64 putAll=64 pre6+putAll=256
+CHM copy s=44 ctor=64 putAll=64 pre6+putAll=256
+CHM copy s=100 ctor=256 putAll=256 pre6+putAll=512
+CHM collide init=0 n1->16 n9->128
+CHM collide init=0 n1->32 n9->256
+CHM collide init=0 n1->64
+HM collide(16) put: n1->16 n9->32 n10->64 | cia: n1->16 n8->32 n9->64
+HM collide(32) put: n1->32 n9->64 | cia: n1->32 n8->64
+HM collide(64) put: n1->64 | cia: n1->64
+WHM default: init=16 size13->32 size25->64 size49->128 size97->256 size193->512
+WHM(0): init=1 size1->2 size2->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256
+WHM(1): init=1 size1->2 size2->4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256
+WHM(3): init=4 size4->8 size7->16 size13->32 size25->64 size49->128 size97->256
+WHM(17): init=32 size25->64 size49->128 size97->256
+WHM(4,0.5): init=4 size3->8 size5->16 size9->32 size17->64 size33->128 size65->256

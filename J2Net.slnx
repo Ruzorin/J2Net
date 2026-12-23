@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/J2Net/J2Net.csproj" />
+  <Project Path="src/J2Net.Cli/J2Net.Cli.csproj" />
+</Solution>
