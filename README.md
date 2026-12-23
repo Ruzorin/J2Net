@@ -314,7 +314,7 @@ assisted by AI agents (Anthropic's Claude). The tests above check the behaviour 
 
 ## Licence
 
-[MIT](LICENSE). All code is original or a clean-room
+[MIT](LICENSE); third-party notice for the fdlibm logarithm in [NOTICE](NOTICE). All code is original or a clean-room
 reimplementation from observed JVM behaviour; no OpenJDK source is included. See [PROVENANCE.md](PROVENANCE.md).
 
 Java and OpenJDK are trademarks or registered trademarks of Oracle and/or its affiliates. Kotlin is a trademark of
