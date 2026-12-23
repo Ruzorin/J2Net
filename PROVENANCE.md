@@ -20,10 +20,19 @@ a technical record, not legal advice.
 | `ShimColl.cs` | clean-room reimplementation; `PriorityQueue` from `SPEC.md` §4 | `ArrayList`, `LinkedList` and `ArrayDeque` wrap .NET collections. `PriorityQueue` was rewritten in December 2026. |
 | `ShimColl2.cs` | clean-room reimplementation; `Random` and `WeakHashMap` from `SPEC.md` §5–6 | `Random` follows the algorithm published in the `java.util.Random` specification. Its default seed no longer uses JDK-internal constants, and the range methods were matched against JVM output. `WeakHashMap` was rewritten from probe results. |
 | `ShimLog.cs` | third-party algorithm under a permissive notice | Natural logarithm with exactly the results of `StrictMath.log`, which the Java spec defines as fdlibm's. It uses fdlibm's published method and coefficients and keeps fdlibm's notice (Sun Microsystems: "Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved"). It was verified bit for bit against the JVM on 415,752 inputs. |
-| `Shim.cs`, `ShimFmt.cs`, `ShimLang.cs`, `ShimConc.cs`, `ShimMath.cs`, `ShimIo.cs`, `ShimNio.cs`, `ShimMisc.cs`, `ShimReflect.cs`, `ShimGeneric.cs` | clean-room reimplementation | Built from the Javadoc contracts on .NET primitives (System.Numerics, System.IO, .NET regex and formatting). Their structure is unrelated to the JDK classes. |
-| `ShimLibs.cs`, `J2Net.Cli/Program.cs` | own code | Library loader and command-line tool. |
+| (all shim files: `src/J2Net.Runtime`) `Shim.cs`, `ShimFmt.cs`, `ShimLang.cs`, `ShimConc.cs`, `ShimMath.cs`, `ShimIo.cs`, `ShimNio.cs`, `ShimMisc.cs`, `ShimReflect.cs`, `ShimGeneric.cs` | clean-room reimplementation | Built from the Javadoc contracts on .NET primitives (System.Numerics, System.IO, .NET regex and formatting). Their structure is unrelated to the JDK classes. |
+| `Libs.cs`, `Host.cs`, `MetaStore.cs`, `Jdk.cs`, `JdkGlue.cs`, `J2Net.Cli/Program.cs`, `J2Net.MSBuild` | own code | Library and JDK loader, metadata format, command-line tool, build integration. |
+| `ShimInvoke.cs`, `ShimProxy.cs`, `ShimAnnotation.cs`, `ShimRef.cs`, `ShimCore2.cs` | clean-room reimplementation | `java.lang.invoke`, `Proxy`, annotations, `java.lang.ref`, from the Javadoc contracts on .NET reflection and GC handles. |
+| `Natives*.cs` | own code | C# bodies for `native` methods of JDK classes, from their signatures and documented behaviour, on libc, zlib and .NET. |
+| `src/jdkglue/**/*.java` (compiled: `jdkglue.jar`) | own code, compiled against the JDK | Replacements for `System`, `ServiceLoader`, `StackWalker`, `ProcessImpl` and hooks into JDK-internal classes. `JLABase.java` is generated from the method signatures of one internal interface. |
 
 No file is derived from OpenJDK source any longer.
+
+**Full JDK mode** (`--jdk`) translates class files of the JDK on the user's machine, mechanically and at the user's
+request. Neither those class files nor their translations are part of this repository or its packages. How the glue was
+written: from public documentation, from member signatures (`javap` without `-c`), from the names of members that JDK
+classes link to, and by running programs on the JVM. No JDK source was read. Once, `javap -c` was run on one JDK method
+while looking for a bug, and the names of the methods it calls were displayed; no code came out of that.
 
 ## The December 2026 clean-room rewrite
 

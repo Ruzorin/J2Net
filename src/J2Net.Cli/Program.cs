@@ -15,6 +15,7 @@ static class Program
           j2net run <app.jar> [options] [--] [args...]     translate and run main(String[]) (Main-Class or --main)
           j2net call <app.jar> <class> [method]            run a static no-arg method that returns String; print the result
           j2net translate <app.jar> [-o <dir>] [options]   write the translated assembly <dir>/<name>.dll (+ <name>.classes.json)
+          j2net build <jar> [jar...] -o <dir>              translate every jar into <dir>/<jar name>.dll; the jars may use each other
           j2net retarget <in.dll> [-o <out.dll>] [--ref <dir>]  make a translated dll referenceable at compile time
           j2net scan <app.jar> [options]                   translate, JIT every method, list problems and bytecode features
           j2net dump <file.class | app.jar!/pkg/Cls.class> print a class file summary
@@ -23,6 +24,8 @@ static class Program
           --main <class>      main class (default: Main-Class of META-INF/MANIFEST.MF)
           --cp <jars>         more application jars, translated into the same assembly (path-separator separated)
           --lib <jars|dirs>   library jars translated into their own assemblies, loaded on demand (same as J2NET_LIBS)
+          --jdk <path>        EXPERIMENTAL: take JDK classes that J2Net lacks from this local JDK (docs/FULL_JDK.md)
+          --modules <a,b>     (build --jdk) also write these JDK modules (only reached by name, e.g. jdk.localedata)
           --cache <dir>       reuse/fill a translation cache (keyed by jar bytes, translator version and host build)
           --no-jit-check      (call/run) skip JIT-checking every method before running
           --ref <dir|none>    (translate/retarget) reference assemblies to point framework references at, so that the
@@ -36,6 +39,7 @@ static class Program
         if (argv.Length < 2) { Console.Error.Write(Usage); return 2; }
         var cmd = argv[0];
         var o = Opts.Parse(argv.Skip(1).ToArray());
+        if ((o.Jdk ?? Environment.GetEnvironmentVariable("J2NET_JDK")) is { Length: > 0 } jh) try { J2Net.Jdk.Enable(jh); } catch (IOException e) { return Bad(e.Message); }
         if (o.Lib is not null) Environment.SetEnvironmentVariable("J2NET_LIBS", o.Lib);
         try
         {
@@ -44,6 +48,7 @@ static class Program
                 "run" => Run(o),
                 "call" => Call(o),
                 "translate" => Translate(o),
+                "build" => Build(o),
                 "retarget" => RetargetCmd(o),
                 "scan" => Scan(o),
                 "dump" => Dump(o),
@@ -61,7 +66,7 @@ static class Program
     {
         public string Jar = "";
         public List<string> Pos = new(), Rest = new();
-        public string? Main, Cp, Lib, Cache, Out, Ref;
+        public string? Main, Cp, Lib, Cache, Out, Ref, Jdk, Modules;
         public bool NoJit;
         public static Opts Parse(string[] a)
         {
@@ -75,6 +80,8 @@ static class Program
                     case "--main": o.Main = Next(); break;
                     case "--cp": o.Cp = Next(); break;
                     case "--lib": o.Lib = Next(); break;
+                    case "--modules": o.Modules = Next(); break;
+                    case "--jdk": o.Jdk = Next(); break;
                     case "--cache": o.Cache = Next(); break;
                     case "-o": case "--out": o.Out = Next(); break;
                     case "--no-jit-check": o.NoJit = true; break;
@@ -108,6 +115,7 @@ static class Program
         }
         foreach (var j in o.Jars())
         {
+            J2Net.Jdk.AddResources(j);
             using var zip = ZipFile.OpenRead(j);
             foreach (var e in zip.Entries)
             {
@@ -189,11 +197,33 @@ static class Program
         var name = Path.GetFileNameWithoutExtension(o.Jar);
         var image = tr.Image;
         string? refDir = RefDir(o);
-        if (refDir is not null) image = J2Net.Retarget.Rewrite(image, refDir);
+        if (refDir is not null) image = J2Net.Retarget.Rewrite(image, refDir, new Dictionary<string, byte[]> { [MetaStore.ResourceName] = tr.MetaBytes() });
         File.WriteAllBytes(Path.Combine(dir, name + ".dll"), image);
         var map = types.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value.FullName);
         File.WriteAllText(Path.Combine(dir, name + ".classes.json"), System.Text.Json.JsonSerializer.Serialize(map, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine($"{types.Count} classes -> {Path.Combine(dir, name + ".dll")} ({image.Length / 1024} KiB), {tr.Problems.Count} problems" + (refDir is null ? " (references System.Private.CoreLib)" : ""));
+        return 0;
+    }
+
+    /// every jar becomes one dll (used by the MSBuild integration): messages in MSBuild's canonical format
+    static int Build(Opts o)
+    {
+        var dir = o.Out ?? throw new UsageException("build needs -o <dir>");
+        var jars = o.Pos.Prepend(o.Jar).Select(Path.GetFullPath).ToList();
+        foreach (var j in jars) if (!File.Exists(j)) { Console.Error.WriteLine($"{j} : error J2N001: jar not found"); return 1; }
+        foreach (var g in jars.GroupBy(j => Path.GetFileNameWithoutExtension(j), StringComparer.OrdinalIgnoreCase)) if (g.Count() > 1) { Console.Error.WriteLine($"{g.Last()} : error J2N002: two jars named {g.Key}"); return 1; }
+        var refDir = RefDir(o) ?? throw new UsageException("no reference assemblies found: pass --ref <dir>");
+        Environment.SetEnvironmentVariable("J2NET_LIBS", string.Join(Path.PathSeparator, jars)); Environment.SetEnvironmentVariable("J2NET_LIBCACHE", "off"); Environment.SetEnvironmentVariable("J2NET_LIBLOG", "0");
+        Libs.Prefix = ""; Libs.KeepImages = true; Libs.LoadAll();
+        foreach (var m in (o.Modules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)) try { Libs.LoadModule(m); } catch (ArgumentException e) { throw new UsageException(e.Message); }
+        Directory.CreateDirectory(dir);
+        foreach (var f in Directory.GetFiles(dir, "*.dll")) File.Delete(f);
+        foreach (var (name, jar, image, meta, problems) in Libs.Images())
+        {
+            File.WriteAllBytes(Path.Combine(dir, name + ".dll"), J2Net.Retarget.Rewrite(image, refDir, new Dictionary<string, byte[]> { [MetaStore.ResourceName] = meta }));
+            File.WriteAllLines(Path.Combine(dir, name + ".problems.txt"), problems);
+            Console.WriteLine($"{Path.GetFileName(jar)} -> {name}.dll" + (problems.Count > 0 ? $" ({problems.Count} unsupported places, see {Path.Combine(dir, name + ".problems.txt")})" : ""));
+        }
         return 0;
     }
 

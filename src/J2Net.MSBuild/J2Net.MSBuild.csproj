@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The "J2Net" package: MSBuild integration (JavaReference items) plus the translator it runs; depends on J2Net.Runtime -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>J2Net</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>Use Java libraries (.jar, up to Java 25) in .NET projects without a JVM: add a JavaReference item and the jar is translated to .NET IL at build time.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddTool</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../J2Net.Runtime/J2Net.Runtime.csproj" />
+    <ProjectReference Include="../J2Net.Cli/J2Net.Cli.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="build/J2Net.targets" Pack="true" PackagePath="build/J2Net.targets" />
+    <None Include="build/J2Net.targets" Pack="true" PackagePath="buildTransitive/J2Net.targets" />
+  </ItemGroup>
+  <Target Name="AddTool">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="../J2Net.Cli/bin/$(Configuration)/net10.0/j2net.dll;../J2Net.Cli/bin/$(Configuration)/net10.0/j2net.runtimeconfig.json;../J2Net.Cli/bin/$(Configuration)/net10.0/j2net.deps.json;../J2Net.Cli/bin/$(Configuration)/net10.0/J2Net.Runtime.dll;../J2Net.Cli/bin/$(Configuration)/net10.0/J2Net.Translator.dll" PackagePath="tools/net10.0/any" />
+    </ItemGroup>
+  </Target>
+</Project>

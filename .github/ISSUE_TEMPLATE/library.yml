@@ -1,0 +1,13 @@
+name: Library does not work
+description: A Java library fails to translate or to run
+labels: [compatibility]
+body:
+  - type: input
+    attributes: { label: Library and version, placeholder: "group:artifact:version" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Output of "j2net scan", description: "j2net scan library.jar --lib <its dependencies>", render: text }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: A few lines of Java that use the library, render: java }
+    validations: { required: true }

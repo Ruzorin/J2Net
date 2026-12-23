@@ -1,0 +1,1 @@
+public class Ref { public static void main(String[] a){ System.out.println(demo.Conf.roundTrip("{ \"a\" : [1, 2.50, null] }")); System.out.println(demo.Conf.reflective()); System.out.println(demo.Conf.back()); } }

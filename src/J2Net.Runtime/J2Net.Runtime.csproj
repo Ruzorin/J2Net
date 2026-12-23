@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Java-named types and members (java.lang.Object methods, lower-case names) trigger these by design -->
+    <NoWarn>$(NoWarn);CS8981;CS0108;CS0114;CS8618;CS8600;CS8602;CS8603;CS8604;CS8625;CS0659;CS0661;CS8765;CS8767</NoWarn>
+    <AssemblyName>J2Net.Runtime</AssemblyName>
+    <PackageId>J2Net.Runtime</PackageId>
+    <RootNamespace>J2Net</RootNamespace>
+    <Description>Runtime library of J2Net: the JDK behaviour that translated Java code needs, in C#. Translated assemblies reference it.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="J2Net.Translator" />
+  </ItemGroup>
+</Project>

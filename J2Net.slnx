@@ -1,4 +1,6 @@
 <Solution>
-  <Project Path="src/J2Net/J2Net.csproj" />
+  <Project Path="src/J2Net.Runtime/J2Net.Runtime.csproj" />
+  <Project Path="src/J2Net.Translator/J2Net.Translator.csproj" />
   <Project Path="src/J2Net.Cli/J2Net.Cli.csproj" />
+  <Project Path="src/J2Net.MSBuild/J2Net.MSBuild.csproj" />
 </Solution>

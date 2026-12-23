@@ -1,0 +1,45 @@
+<Project>
+  <!--
+    <JavaReference Include="libs/foo.jar" /> translates the jars at build time (all jars together, so they can use each other)
+    and references the resulting assemblies. Runs in design-time builds too, which gives the IDE its completion.
+  -->
+  <PropertyGroup>
+    <J2NetToolDll Condition="'$(J2NetToolDll)' == ''">$(MSBuildThisFileDirectory)../tools/net10.0/any/j2net.dll</J2NetToolDll>
+    <J2NetDotnet Condition="'$(J2NetDotnet)' == ''">$(DOTNET_HOST_PATH)</J2NetDotnet>
+    <J2NetDotnet Condition="'$(J2NetDotnet)' == ''">dotnet</J2NetDotnet>
+    <_J2NetTranslate>false</_J2NetTranslate>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvailableItemName Include="JavaReference" />
+  </ItemGroup>
+
+  <Target Name="_J2NetPrepare" Condition="'@(JavaReference)' != ''">
+    <PropertyGroup>
+      <_J2NetOut>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(IntermediateOutputPath)j2net/'))</_J2NetOut>
+    </PropertyGroup>
+    <ItemGroup>
+      <_J2NetInput Include="@(JavaReference->'%(FullPath)')" />
+    </ItemGroup>
+    <MakeDir Directories="$(_J2NetOut)" />
+    <!-- changes when a jar is added, removed or renamed -->
+    <WriteLinesToFile File="$(_J2NetOut)jars.txt" Lines="@(_J2NetInput)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="_J2NetTranslateJars" DependsOnTargets="_J2NetPrepare" Condition="'@(JavaReference)' != ''"
+          Inputs="@(_J2NetInput);$(_J2NetOut)jars.txt;$(J2NetToolDll)" Outputs="$(_J2NetOut)j2net.stamp">
+    <Message Importance="high" Text="J2Net: translating @(JavaReference->'%(Filename)%(Extension)', ', ')" />
+    <Exec Command="&quot;$(J2NetDotnet)&quot; &quot;$(J2NetToolDll)&quot; build @(_J2NetInput->'&quot;%(Identity)&quot;', ' ') -o &quot;$(_J2NetOut.TrimEnd('/').TrimEnd('\'))&quot;" />
+    <Touch Files="$(_J2NetOut)j2net.stamp" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="J2NetReferences" DependsOnTargets="_J2NetTranslateJars" BeforeTargets="ResolveAssemblyReferences" Condition="'@(JavaReference)' != ''">
+    <ItemGroup>
+      <_J2NetDll Include="$(_J2NetOut)*.dll" />
+      <Reference Include="@(_J2NetDll->'%(Filename)')" HintPath="%(FullPath)" Private="true" />
+      <FileWrites Include="@(_J2NetDll);$(_J2NetOut)j2net.stamp;$(_J2NetOut)jars.txt" />
+      <!-- translated code is reached through reflection too: keep it whole when trimming / native AOT -->
+      <TrimmerRootAssembly Include="@(_J2NetDll->'%(Filename)')" />
+      <TrimmerRootAssembly Include="J2Net.Runtime" />
+    </ItemGroup>
+  </Target>
+</Project>

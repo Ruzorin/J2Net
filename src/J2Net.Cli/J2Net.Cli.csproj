@@ -6,8 +6,12 @@
     <Nullable>enable</Nullable>
     <AssemblyName>j2net</AssemblyName>
     <RootNamespace>J2Net.Cli</RootNamespace>
+    <PackageId>J2Net.Tool</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>j2net</ToolCommandName>
+    <Description>j2net command-line tool: translate and run Java class files (up to Java 25) on .NET.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../J2Net/J2Net.csproj" />
+    <ProjectReference Include="../J2Net.Translator/J2Net.Translator.csproj" />
   </ItemGroup>
 </Project>

@@ -4,3 +4,7 @@ tests/out/
 tests/libs/*.jar
 *.j2net-cache/
 .j2net-cache/
+artifacts/
+tests/compat/out/
+tests/bench/out/
+/windows-check/

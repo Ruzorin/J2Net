@@ -15,7 +15,7 @@ The rules were obtained from the JVM itself and are not a description of anyone'
 
 Each rule below names the probe output that confirms it. The probes are in `probes/`, and their outputs are in
 `probes/out/`. Rules are stated as a model: an implementation may use any internal representation, as long as the same
-operation sequence yields the same observable results. The rewrite in `src/J2Net/ShimHash.cs`,
+operation sequence yields the same observable results. The rewrite in `src/J2Net.Runtime/ShimHash.cs`,
 `ShimChm.cs`, `ShimColl.cs` (PriorityQueue) and `ShimColl2.cs` (Random, WeakHashMap) was written from this document.
 
 Terminology used below:

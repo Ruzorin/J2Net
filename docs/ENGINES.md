@@ -4,6 +4,17 @@ Status: 21 December 2026. Everything here was run in the build container, offlin
 engine was installed, so the Godot and Unity parts are reasoned from the engines' documented runtime models. The .NET
 results come from real runs.
 
+## Update, 23 December 2026
+
+- **The split is done.** `J2Net.Runtime` holds what translated code needs; `J2Net.Translator` holds the translator.
+- **`ExcCheck` finishes under native AOT** and matches the JVM. The cause was an implicit tail call that turned endless
+  recursion into an endless loop.
+- **A `net8.0` or `netstandard2.1` build of the runtime was not possible here**: the machine has only the .NET 10
+  reference assemblies and no access to nuget.org. It is untried, not known to work or to fail.
+- **Samples** are in [samples](../samples). They have not been opened in an engine.
+
+The rest of this document is the state of 21 December 2026.
+
 ## Summary
 
 | Target | Today | What it needs |
@@ -31,7 +42,7 @@ error CS0012: The type 'Object' is defined in an assembly that is not referenced
 The previous README worked around this by saying "load it with `Assembly.LoadFrom` and use reflection". That is
 unusable for a game engine, where you want to write `new demo.Greeter().greet("Ada")` in C#.
 
-**The fix** is a new file, `src/J2Net/Retarget.cs`, used by `j2net translate` by default, plus a separate `j2net retarget`
+**The fix** is a new file, `src/J2Net.Translator/Retarget.cs`, used by `j2net translate` by default, plus a separate `j2net retarget`
 command:
 
 1. Read the translated image with `System.Reflection.Metadata`.

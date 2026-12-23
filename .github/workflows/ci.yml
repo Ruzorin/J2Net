@@ -1,0 +1,35 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - name: Test libraries (Gson, fastutil)
+        run: |
+          curl -fsSLo tests/libs/gson-2.13.2.jar https://repo1.maven.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar
+          curl -fsSLo tests/libs/fastutil-8.5.12.jar https://repo1.maven.org/maven2/it/unimi/dsi/fastutil/8.5.12/fastutil-8.5.12.jar
+      - name: Build
+        run: dotnet build -c Release src/J2Net.Cli/J2Net.Cli.csproj
+      - name: Conformance (output identical to the JVM)
+        run: JDK="$JAVA_HOME" tests/run-conformance.sh
+      - name: Packages from a local feed
+        run: JDK="$JAVA_HOME" tests/package/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "test-output-${{ matrix.os }}", path: tests/out/*.txt, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with: { name: packages, path: artifacts/*.nupkg }

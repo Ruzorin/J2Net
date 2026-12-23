@@ -1,0 +1,5 @@
+<linker>
+  <assembly fullname="J2Net.Runtime" preserve="all" />
+  <!-- one line per translated jar -->
+  <assembly fullname="greeter" preserve="all" />
+</linker>

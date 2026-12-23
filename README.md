@@ -13,10 +13,17 @@ option:
 - offline desktop apps;
 - applications that load plugins written by other people at run time.
 
+```xml
+<PackageReference Include="J2Net" Version="0.1.0" />
+<JavaReference Include="libs/mylib.jar" />     <!-- translated at build time, usable from C# with completion -->
 ```
-j2net translate mylib.jar -o out/      # out/mylib.dll: reference it from any .NET project
+
+```
 j2net run app.jar -- arg1 arg2         # or translate and run main(String[]) in one step
 ```
+
+*Version 0.1.0 is not on nuget.org yet: build the packages with `./pack.sh` and use the `artifacts` folder as a package
+source.*
 
 ---
 
@@ -47,7 +54,7 @@ The commonly cited reasons why nobody keeps a modern Java→.NET translator aliv
 
 A translation that is "almost right" prints different output and breaks saved data.
 
-**What J2Net does differently.** It does not try to port the whole JDK. It does three things:
+**What J2Net does differently.** It does not port the JDK by hand. It does three things, and offers a fourth:
 
 1. It **translates the bytecode itself**, including the modern constructs: `invokedynamic` lambdas and string
    concatenation, records, sealed hierarchies, pattern `switch` with guards and record patterns, and nestmates.
@@ -59,16 +66,19 @@ A translation that is "almost right" prints different output and breaks saved da
    - where behaviour depends on an internal algorithm (like `HashMap` order), randomized differential fuzzing compares
      millions of operations.
 
+4. For everything else there is an experimental switch, **`--jdk <path>`**: JDK classes that J2Net lacks are translated from
+   the JDK installed on your own machine. See [docs/FULL_JDK.md](docs/FULL_JDK.md).
+
 To our knowledge, J2Net is the only open-source tool that translates class files **newer than Java 17 (up to Java 25)**
 to .NET IL. IKVM (Java 8) and IKVM17 (Java 17) are far broader, because they carry a full OpenJDK class library; if your
 library targets those versions and you need the whole JDK, look at them first. J2Net is small, contains no OpenJDK code,
-and is MIT-licensed.
+and is MIT-licensed. (Files that `--jdk` produces on your machine are translated OpenJDK code and stay under its licence.)
 
 ---
 
 ## Proof
 
-### Conformance: 21 of 21 byte-identical to JVM 25
+### Conformance: 23 of 23 byte-identical to JVM 25
 
 `tests/run-conformance.sh` compiles each test with `javac --release 25`, runs it on the JVM and through J2Net, and
 compares stdout byte for byte. Results on Linux x64, OpenJDK 25.0.5, .NET 10.0:
@@ -88,6 +98,8 @@ compares stdout byte for byte. Results on Linux x64, OpenJDK 25.0.5, .NET 10.0:
 | ReflCheck | reflection over translated and JDK classes | identical |
 | BridgeCheck | bridge methods, default methods, IdentityHashMap, WeakHashMap | identical |
 | HashFuzz, ChmFuzz, PqFuzz, RandomFuzz, WeakFuzz | differential fuzzers (default size in this suite, heavy size below) | identical |
+| AnnCheck | run-time annotations: defaults, all member types, nesting, `toString`/`hashCode`; `super.equals` | identical |
+| FuncCheck | default and static methods of `java.util.function` | identical |
 | GsonCheck *(optional)* | Gson 2.13.2: tree model, reflective (de)serialisation of classes and records | identical |
 | FastutilCheck *(optional)* | fastutil 8.5.12: open hash maps (iteration order), views, sorting | identical |
 
@@ -104,11 +116,38 @@ after every round, and the JVM's output is the reference:
 | RandomFuzz | `java.util.Random`, including range methods and `nextGaussian` | 10,000 seeds, 3 M calls | identical |
 | WeakFuzz | WeakHashMap order, growth and batch insertion | 5,000 seeds, ~5.6 M operations | identical |
 
+### Native AOT: no JIT
+
+20 of these programs, published together as one native AOT executable on Linux x64, print the same as the JVM. That is all
+of them except MissCheck and the two library tests, which were not run that way. The package test (Gson with reflection)
+is identical as native AOT too.
+
+### Library compatibility
+
+One small program per library, 59 libraries (Guava, Apache Commons, Gson, Netty, BouncyCastle, Protobuf, POI, JUnit 4,
+Freemarker, ...), compared with the JVM byte for byte:
+
+| Mode | Identical |
+|---|---|
+| Default mode | 13 of 59 |
+| Full JDK mode (`--jdk`, experimental) | 59 of 59 |
+
+The programs were written by this project and call only a few functions of each library. What fails in default mode is
+nearly always a JDK class that the C# subset lacks. Table and reasons: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+### Speed
+
+Slower than the JVM: about **4 times** as long in the geometric mean over 21 small tasks, on the .NET JIT and as native
+AOT alike. Plain arithmetic loops are about equal; allocation, exceptions, pattern `switch` and `TreeMap` are 7 to 24 times
+slower. Start-up is faster: hello world took 9 ms as native AOT and 41 ms on the JIT, against 56 ms on the JVM (medians).
+Measured on a shared machine under load (load average 6 to 12 on 2 CPUs), so treat these as rough. Table and method:
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 ### Real-world scale
 
 - **A large real-world game-server plugin**: a Java 25 application of **4,841 classes and about 36,000 methods**
   translated with **0 errors**. First load (translate + JIT): **about 10 s** on 2 shared vCPUs. Later loads from
-  J2Net's on-disk cache: **about 2.7 s**.
+  J2Net's on-disk cache: **about 2.7 s**. (Measured with an earlier build.)
 - **Libraries**: Gson 2.13.2 and fastutil 8.5.12 translate as libraries and pass the tests above. The Kotlin 2.0
   standard library (993 classes) translates in about 1.6 s.
 
@@ -151,7 +190,7 @@ After:    mylib.jar  -->  [ J2Net ]  -->  mylib.dll  -->  your .NET app
 
 | Who | What they can do now | Why that was not possible before | Limits |
 |---|---|---|---|
-| A **game developer** using Unity or Godot | Use a Java library (pathfinding, procedural generation, a rules engine, a file-format parser) inside the game, including on mobile. | Game engines cannot run a JVM next to the game, and the established translator stops at Java 8. | Translated code works as an ordinary DLL and under ahead-of-time compilation: 13 of 14 test programs were identical as a native AOT executable. The Unity and Godot builds of the runtime still need packaging work; see [docs/ENGINES.md](docs/ENGINES.md). |
+| A **game developer** using Unity or Godot | Use a Java library (pathfinding, procedural generation, a rules engine, a file-format parser) inside the game, including on mobile. | Game engines cannot run a JVM next to the game, and the established translator stops at Java 8. | Translated code works as an ordinary DLL and under ahead-of-time compilation (see above). Neither engine has been tried yet. The Unity and Godot builds of the runtime still need packaging work; see [docs/ENGINES.md](docs/ENGINES.md). |
 | A **.NET mobile app** (MAUI, iOS, Android) team | Ship a Java library inside the app, with no Java installed on the phone. | iOS apps may not generate code at run time, which rules out a normal JVM, and bridges need a JVM process. | Only the JDK subset that J2Net implements is available. The `scan` command lists anything missing before you ship. |
 | An **application that loads plugins** written by its users in Java | Load the plugin jars at run time, translate them on the fly, and call them like .NET code. This is how J2Net started: a game server ported to C# that still had to run its community's Java plugins. | Running user plugins meant embedding a whole JVM. | Run-time translation needs a JIT (desktop and server). On AOT-only platforms, plugins must be translated at build time. |
 | A **company moving from Java to .NET** step by step | Keep the proven Java modules running inside the new .NET system while rewriting them one at a time, with byte-identical behaviour as the safety net. | The choice was "rewrite everything at once" or "run two stacks side by side". | Java code that uses parts of the JDK that J2Net does not cover (JDBC, AWT/Swing, sockets, serialization) needs a replacement for those parts first. |
@@ -161,30 +200,15 @@ After:    mylib.jar  -->  [ J2Net ]  -->  mylib.dll  -->  your .NET app
 
 ## Quick start
 
-Requirements: the .NET 10 SDK. Running the tests also needs JDK 25.
+Requirements: the .NET 10 SDK. Running the tests also needs JDK 25. Tested on Linux x64 and Windows x64
+(`tests/windows-check.ps1`: conformance and package test); macOS is untested.
 
-```sh
-dotnet build -c Release src/J2Net.Cli/J2Net.Cli.csproj
-alias j2net="dotnet $PWD/src/J2Net.Cli/bin/Release/net10.0/j2net.dll"
-
-j2net translate mylib.jar -o out/         # out/mylib.dll + out/mylib.classes.json
-j2net run app.jar -- hello world          # Main-Class from the manifest, or --main pkg.Main
-j2net run app.jar --cp dep1.jar:dep2.jar  # more application jars (one assembly, one "class loader")
-j2net run app.jar --lib libs/             # library jars, translated once into their own cached assemblies
-j2net scan app.jar                        # list anything unsupported, plus a bytecode feature histogram
-JDK=/path/to/jdk-25 tests/run-conformance.sh
-tests/run-fuzz.sh
-```
-
-### Using a translated library from C#
-
-`j2net translate` writes a normal .NET assembly that references the standard reference assemblies, so you can add it
-to any project:
+### In a .NET project
 
 ```xml
 <ItemGroup>
-  <Reference Include="mylib"><HintPath>libs/mylib.dll</HintPath></Reference>
-  <Reference Include="J2Net.Runtime"><HintPath>libs/J2Net.Runtime.dll</HintPath></Reference>
+  <PackageReference Include="J2Net" Version="0.1.0" />
+  <JavaReference Include="libs/*.jar" />
 </ItemGroup>
 ```
 
@@ -194,12 +218,42 @@ Console.WriteLine(g.greet("Ada"));       // Java String is System.String
 Console.WriteLine(demo.Greeter.fib(20));
 ```
 
-For native AOT or trimming, keep the two assemblies whole:
-`<TrimmerRootAssembly Include="mylib" /><TrimmerRootAssembly Include="J2Net.Runtime" />`.
+- List the jar **and the jars it depends on**. They are translated together, one dll per jar, into `obj`.
+- Jars are translated again only when one of them changes. The build prints how many places each jar has that J2Net does
+  not support, and where the list is.
+- Native AOT and trimming work without extra settings.
+- A working project is in [samples/dotnet](samples/dotnet).
+
+### On the command line
+
+```sh
+./pack.sh && dotnet tool install --global J2Net.Tool --version 0.1.0 --add-source ./artifacts
+
+j2net run app.jar -- hello world          # Main-Class from the manifest, or --main pkg.Main
+j2net run app.jar --lib libs/             # library jars, translated once into their own cached assemblies
+j2net run app.jar --jdk $JAVA_HOME        # experimental: missing JDK classes from the local JDK
+j2net scan app.jar                        # list anything unsupported, plus a bytecode feature histogram
+j2net build a.jar b.jar -o out/           # one dll per jar, for use from .NET projects
+```
+
+From a clone, without installing: `dotnet build -c Release src/J2Net.Cli` and
+`dotnet src/J2Net.Cli/bin/Release/net10.0/j2net.dll`.
+
+### Tests
+
+```sh
+JDK=/path/to/jdk-25 tests/run-conformance.sh       # needs tests/libs/*.jar for the two library tests
+tests/run-fuzz.sh
+JDK=/path/to/jdk-25 tests/package/run.sh           # packages in a fresh project
+JDK=/path/to/jdk-25 tests/compat/run-compat.sh     # libraries from ~/.m2
+JDK=/path/to/jdk-25 tests/bench/run-bench.sh
+```
 
 `j2net retarget old.dll` updates a DLL from an older J2Net version the same way.
 
 ### Translating at run time
+
+Package `J2Net.Translator`:
 
 ```csharp
 using J2Net;
@@ -224,13 +278,15 @@ compiles against, and translated classes can call, extend and implement those ty
 | Core bytecode | all arithmetic with JVM semantics (`idiv` overflow, `f2i` saturation, shifts, NaN compares); arrays, including `multianewarray`; bounds and `NegativeArraySize` with Java messages |
 | Exceptions | try/catch/finally, multi-catch, try-with-resources (`addSuppressed`), `return` in `finally`, arbitrary exception-table ranges. .NET faults surface as Java exceptions (NPE, `/ by zero`, `ClassCastException`, `StackOverflowError`, ...). |
 | Classes | inheritance; interfaces with default/static/private methods; inner, local and anonymous classes; nestmates; enums; records; sealed hierarchies; `clone` |
-| invokedynamic | `LambdaMetafactory` (lambdas, method references, `altMetafactory`), `StringConcatFactory`, `ObjectMethods`, `SwitchBootstraps.typeSwitch` / `enumSwitch` |
+| invokedynamic | any bootstrap method; built in: `LambdaMetafactory` (lambdas, method references, `altMetafactory`), `StringConcatFactory`, `ObjectMethods`, `SwitchBootstraps.typeSwitch` / `enumSwitch` |
 | Linking | lazy, like the JVM: a missing class or member throws `NoClassDefFoundError` / `NoSuchFieldError` / `NoSuchMethodError` with the JVM's message, at the call site only |
 | Concurrency | `synchronized`, `volatile`, `java.lang.Thread`, atomics, executors, `CompletableFuture`, locks, latches, semaphores, `ConcurrentHashMap` (JVM iteration order), `CopyOnWriteArrayList` |
 | Collections | `HashMap`/`HashSet`/`LinkedHashMap`/`LinkedHashSet`/`ConcurrentHashMap`/`WeakHashMap`/`PriorityQueue` with the JVM's exact order; `TreeMap`/`TreeSet`, `ArrayList`, `LinkedList`, `ArrayDeque`, `EnumMap`/`EnumSet`, `IdentityHashMap`; `List/Set/Map.of`, `Collections`, `Arrays`; streams and `Collectors` |
 | Text | `String` API, `StringBuilder`, `String.format`/`printf` (Locale.ROOT), `Double/Float.toString` (shortest-digit spec), `Integer/Long` parsing and radix, `Character`, regex (mapped to .NET regex) |
 | Numbers | `java.util.Random` (exact sequences, including `nextGaussian`), `BigInteger`, `BigDecimal`, `Math` |
-| Reflection | `Class.forName`, `getMethod`/`getDeclaredField`/`getConstructor`, `Method.invoke`, `Field.get/set`, generic signatures (enough for Gson's `TypeToken` and reflective adapters) |
+| Annotations | run-time visible annotations on classes, methods, fields and constructors (not on parameters) |
+| Method handles | `MethodHandle`, `VarHandle`, `MethodType`, method handle and dynamic constants |
+| Reflection | `Proxy` (needs a JIT); `Class.forName`, `getMethod`/`getDeclaredField`/`getConstructor`, `Method.invoke`, `Field.get/set`, generic signatures (enough for Gson's `TypeToken` and reflective adapters) |
 | Libraries | library jars (`--lib`) are translated into their own assemblies on demand and resolved parent-first. Tested with Gson, fastutil and the Kotlin standard library. |
 | I/O | `java.io` readers and writers; `java.nio.file.Files`/`Path` on the real file system, with JDK exception types |
 
@@ -238,25 +294,23 @@ compiles against, and translated classes can call, extend and implement those ty
 
 These are the honest edges of the project. `j2net scan` reports most of them for a given jar.
 
-**Coverage**
-- **JDK coverage is a subset.** The following are not provided:
-  - serialization;
-  - JNI and native methods;
-  - `java.sql`;
-  - AWT/Swing;
-  - sockets;
-  - `sun.misc.Unsafe`.
+**Coverage (default mode)**
+- **The JDK subset is small.** The following are not provided:
+  - byte streams (`InputStream`, `OutputStream`), `Properties`, `Date`, `java.time`, `java.text`, `java.util.logging`;
+  - serialization, `java.sql`, `java.security`, sockets, `sun.misc.Unsafe`;
+  - AWT/Swing, JNI and native methods.
 
-  A jar that uses them still translates, and the affected call site throws when it runs.
-- **Not translated**: `invokedynamic` bootstraps other than the ones listed above, `ldc` of `MethodHandle`/`MethodType`,
-  condy outside switch labels, `jsr`/`ret`.
+  A jar that uses them still translates, and the affected call site throws when it runs. Most of the list works in
+  [full JDK mode](docs/FULL_JDK.md); sockets, AWT/Swing and JNI do not.
+- **Not translated**: `jsr`/`ret` (class files from before Java 7).
+- Default mode is the only one that the NuGet integration supports.
 
 **Exception and error output**
 - **Helpful NullPointerException messages** (Java 14+ `Cannot invoke "String.length()" because ...`) are not
   reproduced. An implicit NPE has a null message.
-- **Stack traces**: `getStackTrace()` is empty. `printStackTrace()` prints the exception, its causes and its suppressed
-  exceptions without `at ...` frames.
-- **ClassCastException** messages are null. The JVM's message names modules and loaders, which differ per run.
+- **Stack traces** are off by default, because recording them costs time per exception. `J2NET_STACKTRACES=1` turns them
+  on: class and method names, no line numbers, and methods that the .NET compiler inlined are missing.
+- **ClassCastException** messages name both classes, without the JVM's part about modules and loaders.
 
 **Behaviour that differs from the JVM**
 - **Identity hash codes** differ from the JVM's, as they do between JVM runs. `Set.of`/`Map.of` use insertion order
@@ -265,6 +319,8 @@ These are the honest edges of the project. `j2net scan` reports most of them for
   and there is no `ArrayStoreException`.
 - **Math transcendental functions** (`sin`, `pow`, `exp`, ...) use .NET's implementation, so the last unit in the last
   place (ulp) can differ. The Java spec allows this for `Math`, but not for `StrictMath`.
+- **Default locale**: `String.format` and `printf` always format like `Locale.ROOT` (`3.70`). The JVM uses the computer's
+  locale: on a Turkish or German system it prints `3,70`. The tests therefore run the JVM with an English locale.
 - **Formatter**: no `%a`, no `%t`, no BigInteger/BigDecimal arguments, no non-ROOT locales.
 - **Regex**: mapped onto .NET regex. Possessive quantifiers act as greedy ones.
 - **TreeMap** is a sorted array: it has the same order and navigation, but sub-map views are snapshots, not live views.
@@ -275,11 +331,8 @@ These are the honest edges of the project. `j2net scan` reports most of them for
 **Platform and runtime**
 - **Threads** are platform threads. Virtual threads and priorities are not modelled. `ConcurrentHashMap` uses one lock
   per map: same results as the JVM, different contention.
-- **Reflection** works on translated classes and shim classes, but not on the static-helper JDK classes (`String`,
-  boxed types, `Math`, `System`).
-  - In a DLL used by direct reference (rather than loaded by the translator), Java reflection on translated classes
-    lacks member metadata.
-  - Native AOT: `ExcCheck` does not finish yet. The other conformance programs are identical.
+- **Reflection** on the JDK's static-helper classes (`String`, boxed types) covers methods only.
+- **Native AOT**: `java.lang.reflect.Proxy` is not available, because it generates code at run time.
 - **Paths** follow Unix semantics on every OS.
 
 ## How the testing works
@@ -300,11 +353,15 @@ Every behaviour is defined by the JVM, not by our reading of the documentation:
 ## Repository layout
 
 ```
-src/J2Net/          library (assembly J2Net.Runtime): ClassFile.cs, Translator.cs, Retarget.cs, Shim*.cs
-src/J2Net.Cli/      command-line tool (assembly j2net)
-tests/conformance/  Java tests (src, src_link: API versions for lazy linking, src_miss: patched Math, src_libs: optional)
-tests/run-conformance.sh, tests/run-fuzz.sh
-docs/clean-room/    behaviour specification and JVM oracle probes for the order-sensitive collections
+src/J2Net.Runtime/     what translated code needs at run time: the JDK shim (Shim*.cs), natives, metadata
+src/J2Net.Translator/  bytecode to IL, retargeting, library and JDK loading
+src/J2Net.Cli/         command-line tool j2net (package J2Net.Tool)
+src/J2Net.MSBuild/     package J2Net: JavaReference items
+src/jdkglue/           own Java classes for full JDK mode
+tests/conformance/     Java tests against the JVM; tests/fulljdk: probes for full JDK mode
+tests/compat/          one program per library; tests/bench: benchmarks; tests/package: NuGet test
+samples/               .NET (tested), Godot and Unity (not verified in the engines)
+docs/                  full JDK mode, compatibility, benchmarks, engines, clean-room specification
 ```
 
 ## Credits
@@ -314,7 +371,7 @@ assisted by AI agents (Anthropic's Claude). The tests above check the behaviour 
 
 ## Licence
 
-[MIT](LICENSE); third-party notice for the fdlibm logarithm in [NOTICE](NOTICE). All code is original or a clean-room
+[MIT](LICENSE). Security notes: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md). Third-party notice for the fdlibm logarithm in [NOTICE](NOTICE). All code is original or a clean-room
 reimplementation from observed JVM behaviour; no OpenJDK source is included. See [PROVENANCE.md](PROVENANCE.md).
 
 Java and OpenJDK are trademarks or registered trademarks of Oracle and/or its affiliates. Kotlin is a trademark of

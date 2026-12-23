@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Java-named types and members (java.lang.Object methods, lower-case names) trigger these by design -->
+    <NoWarn>$(NoWarn);CS8981;CS0108;CS0114;CS8618;CS8600;CS8602;CS8603;CS8604;CS8625;CS0659;CS0661;CS8765;CS8767</NoWarn>
+    <AssemblyName>J2Net.Translator</AssemblyName>
+    <PackageId>J2Net.Translator</PackageId>
+    <RootNamespace>J2Net</RootNamespace>
+    <Description>Translator from Java class files (up to Java 25) to .NET IL, for applications that translate jars at run time.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- own Java glue for full JDK mode, built by src/jdkglue/build.sh -->
+    <EmbeddedResource Include="jdkglue.jar" LogicalName="jdkglue.jar" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../J2Net.Runtime/J2Net.Runtime.csproj" />
+    <InternalsVisibleTo Include="j2net" />
+  </ItemGroup>
+</Project>

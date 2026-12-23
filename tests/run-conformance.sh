@@ -4,7 +4,10 @@
 # Needs: JDK 25 (set JDK=/path/to/jdk-25, otherwise javac/java/jar from PATH) and the .NET 10 SDK.
 # Optional library tests (GsonCheck, FastutilCheck): put gson-2.13.2.jar and fastutil-8.5.12.jar into tests/libs/.
 set -u
-D=$(cd "$(dirname "$0")" && pwd); ROOT=$(dirname "$D"); C=$D/conformance; O=$D/out
+# Git Bash on Windows: Java and .NET need D:/... paths and ; between jars
+SEP=:; case "$(uname -s)" in MINGW*|MSYS*) SEP=";";; esac
+wd() { pwd -W 2>/dev/null || pwd; }
+D=$(cd "$(dirname "$0")" && wd); ROOT=$(dirname "$D"); C=$D/conformance; O=$D/out
 JB=${JDK:+$JDK/bin/}
 ${JB}javac --release 25 -version >/dev/null 2>&1 || { echo "need JDK 25: set JDK=/path/to/jdk-25 ($(${JB}javac -version 2>&1 | tail -1) found)"; exit 1; }
 mkdir -p "$O"
@@ -25,8 +28,8 @@ rm -rf "$O/classes/java"
 rm -f "$O/conformance.jar"; (cd "$O/classes" && ${JB}jar --create --file "$O/conformance.jar" .)
 set +e
 
-ALL="OpsCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz"
-LIBJARS=$(ls "$D"/libs/*.jar 2>/dev/null | tr '\n' ':' | sed 's/:$//')
+ALL="OpsCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz AnnCheck FuncCheck"
+LIBJARS=$(ls "$D"/libs/*.jar 2>/dev/null | tr '\n' "$SEP" | sed "s/$SEP\$//")
 if [ -n "$LIBJARS" ]; then
   if ${JB}javac --release 25 -g -cp "$LIBJARS" -d "$O/libclasses" $(find "$C/src_libs" -name '*.java') 2>"$O/libjavac.log"; then
     rm -f "$O/libtests.jar"; (cd "$O/libclasses" && ${JB}jar --create --file "$O/libtests.jar" .)
@@ -38,8 +41,8 @@ CLS=${*:-$ALL}
 pass=0; fail=0
 for c in $CLS; do
   jar=$O/conformance.jar; jcp=$jar; extra=()
-  case $c in GsonCheck|FastutilCheck) jar=$O/libtests.jar; jcp=$jar:$LIBJARS; extra=(--lib "$LIBJARS" --cache "$O/libcache");; esac
-  ${JB}java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$jcp" j2net.conformance.$c >"$O/$c.jvm.txt" 2>"$O/$c.jvm.err"
+  case $c in GsonCheck|FastutilCheck) jar=$O/libtests.jar; jcp=$jar$SEP$LIBJARS; extra=(--lib "$LIBJARS" --cache "$O/libcache");; esac
+  ${JB}java -Duser.language=en -Duser.country=US -Dline.separator=$'\n' -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$jcp" j2net.conformance.$c >"$O/$c.jvm.txt" 2>"$O/$c.jvm.err"
   jrc=$?
   J2NET_LIBLOG=0 $J2NET run "$jar" --main j2net.conformance.$c "${extra[@]}" >"$O/$c.net.txt" 2>"$O/$c.net.err"
   nrc=$?

@@ -19,7 +19,7 @@ fail=0
 for run in "${RUNS[@]}"; do
   set -- $run; c=$1; shift
   tag="$c-$(echo "$*" | tr ' ' '_')"
-  ${JB}java -Dstdout.encoding=UTF-8 -cp "$O/conformance.jar" j2net.conformance.$c "$@" >"$O/fuzz-$tag.jvm.txt" 2>"$O/fuzz-$tag.jvm.err"; jrc=$?
+  ${JB}java -Duser.language=en -Duser.country=US -Dstdout.encoding=UTF-8 -cp "$O/conformance.jar" j2net.conformance.$c "$@" >"$O/fuzz-$tag.jvm.txt" 2>"$O/fuzz-$tag.jvm.err"; jrc=$?
   $J2NET run "$O/conformance.jar" --main j2net.conformance.$c -- "$@" >"$O/fuzz-$tag.net.txt" 2>"$O/fuzz-$tag.net.err"; nrc=$?
   if [ $jrc -eq 0 ] && [ $nrc -eq 0 ] && cmp -s "$O/fuzz-$tag.jvm.txt" "$O/fuzz-$tag.net.txt"; then
     printf 'SAME  %-11s %-16s %8d lines  %s\n' "$c" "$*" "$(wc -l <"$O/fuzz-$tag.jvm.txt")" "$(tail -1 "$O/fuzz-$tag.jvm.txt")"

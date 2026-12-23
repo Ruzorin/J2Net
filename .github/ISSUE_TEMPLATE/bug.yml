@@ -1,0 +1,16 @@
+name: Different behaviour from the JVM
+description: A translated program prints, throws or does something else than the JVM
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: Java code, description: "The smallest program that shows it. Best case: a class with a main method.", render: java }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Output on the JVM, render: text }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Output with J2Net, description: "J2NET_STACKTRACES=1 adds Java stack traces.", render: text }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Versions, description: "J2Net version, .NET runtime, JDK, operating system; JIT or native AOT; default mode or --jdk" }
+    validations: { required: true }
