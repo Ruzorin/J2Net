@@ -86,7 +86,7 @@ namespace J2Net
         {
             public static object? getGenericSuperclass(Type t)
             {
-                if (t.IsInterface || t.IsPrimitive || t == typeof(object) || t.IsArray || Refl.IsPrimitiveClass(t)) return t.IsArray ? typeof(object) : null;
+                if (t.IsInterface || t.IsPrimitive && !Jdk.On || t == typeof(object) || t.IsArray || Refl.IsPrimitiveClass(t)) return t.IsArray ? typeof(object) : null;
                 if (Refl.SigOf(t) is { } sig) return Generic.ClassSig(sig, t).Super;
                 return getSuperclass(t);
             }
@@ -436,6 +436,10 @@ namespace J2Net
                 lock (_hostSig)
                 {
                     if (_hostSig.TryGetValue(t, out var s)) return s;
+                    // full JDK mode: a core class declares what the JDK's own class file says (Long implements Comparable<Long>: HashMap orders
+                    // tree bins of Long keys by it)
+                    if (Jdk.On && JClass.getName(t).Replace('.', '/') is var jn && jn.StartsWith("java/", StringComparison.Ordinal) && Jdk.ModuleOf(jn) is { } jm)
+                        return _hostSig[t] = ClassFile.Parse(Jdk.Resource(jm, jn + ".class")!).Signature;
                     return _hostSig[t] = t.Assembly == typeof(Rt).Assembly && t.FullName is { } fn && HostSigByName.TryGetValue(fn, out var x) ? x : null;
                 }
             }

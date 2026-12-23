@@ -158,6 +158,18 @@ public static class Libs
         Load(lib); return lib.Types?.TypeOf(n);
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _noClass = new(StringComparer.Ordinal);
+    /// a JDK class that is named in descriptors only (getParentLogger()Ljava/util/logging/Logger;): its module is not loaded by EnsureFor, and
+    /// mapping the class to Object would break the override of a JDK method. A JDK module loads only modules that it requires.
+    internal static Type? FromDescriptor(string n, string? building)
+    {
+        if (n.StartsWith('[') || _noClass.ContainsKey(n)) return null;
+        var m = Host.IsShimName(n) ? null : Jdk.ModuleOf(n);
+        if (m is null) { _noClass[n] = true; return null; }
+        if (building is not null && building.StartsWith("jdk.", StringComparison.Ordinal) && !Jdk.Requires(building[4..]).Contains(m)) return null;
+        return LoadJdkClass(n);
+    }
+
     /// load a JDK module by name (build command: modules that are only reached by name, for example jdk.localedata)
     public static void LoadModule(string module) => Load(All().FirstOrDefault(l => l.Module == module) ?? throw new ArgumentException("no JDK module " + module));
 

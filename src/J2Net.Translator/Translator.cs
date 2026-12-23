@@ -45,7 +45,7 @@ public sealed class Translator
     public readonly SortedSet<string> ExternalRefs = new();            // owner.name desc referenced outside the jar
 
     /// bump when the translator's output changes (part of the translation cache key, fix 8)
-    public const string Version = "j2n2.0";
+    public const string Version = "j2n2.0.1";
     readonly PersistedAssemblyBuilder? _pab;
     readonly string _asmName;
 
@@ -63,7 +63,7 @@ public sealed class Translator
     /// set when this translator builds a library (Libs): it does not load itself as a dependency
     public string? LibName { get; init; }
     /// host type first (parent-first), then a translated library class
-    static Type? RuntimeType(string internalName) => HostType(internalName) ?? Libs.Find(internalName);
+    Type? RuntimeType(string internalName) => HostType(internalName) ?? Libs.Find(internalName) ?? (Jdk.On ? Libs.FromDescriptor(internalName, LibName) : null);
 
     void Feat(string k) { Features.TryGetValue(k, out var n); Features[k] = n + 1; }
     void Problem(string p) { if (!Problems.Contains(p)) Problems.Add(p); }
@@ -1066,9 +1066,32 @@ public sealed class Translator
                         if (!have.Contains(Key(m.Name, ps)) && Provided(Key(m.Name, ps), t)) { OverStub(m.Name, m.ReturnType, ps); continue; }
                         if (have.Add(Key(m.Name, ps)))
                             if (Parent0(m.Name, ps) is { IsAbstract: false } pm) { if (!t.IsAssignableFrom(runtimeParent)) ViaBase(m.Name, m.ReturnType, ps, pm); }
-                            else Stub(m.Name, m.ReturnType, ps, itf);
+                            else if (!RuntimeDefault(t, m, ps)) Stub(m.Name, m.ReturnType, ps, itf);
                     }
             }
+        }
+        // an interface of another assembly (JDK, library) has the method abstract, but a more specific one there has a default for it
+        // (List.reversed for SequencedCollection.reversed, PrimitiveIterator.OfInt.forEachRemaining): nothing is missing
+        List<Type>? rtItfs = null;
+        bool RuntimeDefault(Type decl, MethodInfo m, Type[] ps)
+        {
+            if (rtItfs is null)
+            {
+                rtItfs = new(); var vs = new HashSet<string>();
+                void Coll(string n) { if (!vs.Add(n)) return; if (_t.TryGetValue(n, out var x)) foreach (var y in x.Cf.Interfaces) Coll(y); else if (MapItf(n) is { IsInterface: true } r) foreach (var y in new[] { r }.Concat(r.GetInterfaces())) if (!rtItfs.Contains(y)) rtItfs.Add(y); }
+                foreach (var i in itfs) Coll(i);
+            }
+            var subs = rtItfs.Where(u => u != decl && decl.IsAssignableFrom(u)).ToList();
+            bool Same(MethodInfo x) => x.GetParameters().Select(q => q.ParameterType).SequenceEqual(ps);
+            // its translation already carries the MethodImpl (DefineInterfaceOverrides)
+            if (subs.Any(u => u.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly).Any(x => x.Name.StartsWith("j2n$default$" + m.Name + "$", StringComparison.Ordinal) && x.ReturnType == m.ReturnType && Same(x)))) return true;
+            var ds = subs.SelectMany(u => u.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)).Where(x => x.Name == m.Name && !x.IsAbstract && Same(x) && x.ReturnType != m.ReturnType && !m.ReturnType.IsValueType && m.ReturnType.IsAssignableFrom(x.ReturnType)).ToList();
+            // (same return type: the new method would implement the default's own slot too, and call itself for ever)
+            if (ds.FirstOrDefault(x => !ds.Any(y => y != x && x.DeclaringType!.IsAssignableFrom(y.DeclaringType!) && y.DeclaringType != x.DeclaringType)) is not { } d) return false;
+            var mb = ti.Tb.DefineMethod(m.Name, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.NewSlot, m.ReturnType, ps);
+            var il = mb.GetILGenerator(); for (int i = 0; i <= ps.Length; i++) il.Emit(OpCodes.Ldarg, i);
+            il.Emit(OpCodes.Callvirt, d); il.Emit(OpCodes.Ret);
+            return true;
         }
         foreach (var i in itfs) Visit(i);
         // abstract methods of a runtime (host) base class that no translated class of the chain overrides (the
@@ -1322,7 +1345,7 @@ public sealed class Translator
                         {
                             var ccn = Cf.ClassName(e.CatchType);
                             // a catch type the host does not have can never match a thrown object: skip the entry
-                            if (T._t.ContainsKey(ccn) is false && RuntimeType(ccn) is null) { T.Problem($"{Cf.Name}.{M}: catch type {ccn} unknown (handler never matches)"); Il.MarkLabel(next); continue; }
+                            if (T._t.ContainsKey(ccn) is false && T.RuntimeType(ccn) is null) { T.Problem($"{Cf.Name}.{M}: catch type {ccn} unknown (handler never matches)"); Il.MarkLabel(next); continue; }
                             var ct = T.MapClass(ccn);
                             Il.Emit(OpCodes.Ldloc, _exLoc); Il.Emit(OpCodes.Isinst, ct); Il.Emit(OpCodes.Brfalse, next);
                         }
@@ -1652,7 +1675,7 @@ public sealed class Translator
         }
         /// class operand of new/anewarray/checkcast/instanceof/ldc that no translated, host type provides
         bool MissingClass(string cn) => !cn.StartsWith('[') && !VirtualItf.Contains(cn) && !ShimStatics.ContainsKey(cn)   /* a shim-static owner (Math, System...) exists: its missing member is NoSuchMethodError */ && !Boxed.ContainsKey(cn) && cn is not ("java/lang/Object" or "java/lang/String" or "java/lang/Class")
-            && !T._t.ContainsKey(cn) && RuntimeType(cn) is null;
+            && !T._t.ContainsKey(cn) && T.RuntimeType(cn) is null;
 
         static char KindOfDesc(string d) { int i = 0; return KindOf(d, ref i); }
 

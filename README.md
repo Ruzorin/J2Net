@@ -14,7 +14,7 @@ option:
 - applications that load plugins written by other people at run time.
 
 ```xml
-<PackageReference Include="J2Net" Version="0.1.0" />
+<PackageReference Include="J2Net" Version="0.1.1" />
 <JavaReference Include="libs/mylib.jar" />     <!-- translated at build time, usable from C# with completion -->
 ```
 
@@ -22,7 +22,7 @@ option:
 j2net run app.jar -- arg1 arg2         # or translate and run main(String[]) in one step
 ```
 
-*Version 0.1.0 is not on nuget.org yet: build the packages with `./pack.sh` and use the `artifacts` folder as a package
+*Version 0.1.1 is not on nuget.org yet: build the packages with `./pack.sh` and use the `artifacts` folder as a package
 source.*
 
 ---
@@ -78,7 +78,7 @@ and is MIT-licensed. (Files that `--jdk` produces on your machine are translated
 
 ## Proof
 
-### Conformance: 23 of 23 byte-identical to JVM 25
+### Conformance: 24 of 24 byte-identical to JVM 25
 
 `tests/run-conformance.sh` compiles each test with `javac --release 25`, runs it on the JVM and through J2Net, and
 compares stdout byte for byte. Results on Linux x64, OpenJDK 25.0.5, .NET 10.0:
@@ -100,6 +100,7 @@ compares stdout byte for byte. Results on Linux x64, OpenJDK 25.0.5, .NET 10.0:
 | HashFuzz, ChmFuzz, PqFuzz, RandomFuzz, WeakFuzz | differential fuzzers (default size in this suite, heavy size below) | identical |
 | AnnCheck | run-time annotations: defaults, all member types, nesting, `toString`/`hashCode`; `super.equals` | identical |
 | FuncCheck | default and static methods of `java.util.function` | identical |
+| FileOpsCheck | moving, copying, deleting and writing files, each step in its own folder; also identical in full JDK mode | identical |
 | GsonCheck *(optional)* | Gson 2.13.2: tree model, reflective (de)serialisation of classes and records | identical |
 | FastutilCheck *(optional)* | fastutil 8.5.12: open hash maps (iteration order), views, sorting | identical |
 
@@ -119,7 +120,7 @@ after every round, and the JVM's output is the reference:
 ### Native AOT: no JIT
 
 20 of these programs, published together as one native AOT executable on Linux x64, print the same as the JVM. That is all
-of them except MissCheck and the two library tests, which were not run that way. The package test (Gson with reflection)
+of them except MissCheck, FileOpsCheck and the two library tests, which were not run that way. The package test (Gson with reflection)
 is identical as native AOT too.
 
 ### Library compatibility
@@ -207,7 +208,7 @@ Requirements: the .NET 10 SDK. Running the tests also needs JDK 25. Tested on Li
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="J2Net" Version="0.1.0" />
+  <PackageReference Include="J2Net" Version="0.1.1" />
   <JavaReference Include="libs/*.jar" />
 </ItemGroup>
 ```
@@ -227,7 +228,7 @@ Console.WriteLine(demo.Greeter.fib(20));
 ### On the command line
 
 ```sh
-./pack.sh && dotnet tool install --global J2Net.Tool --version 0.1.0 --add-source ./artifacts
+./pack.sh && dotnet tool install --global J2Net.Tool --version 0.1.1 --add-source ./artifacts
 
 j2net run app.jar -- hello world          # Main-Class from the manifest, or --main pkg.Main
 j2net run app.jar --lib libs/             # library jars, translated once into their own cached assemblies

@@ -504,7 +504,7 @@ namespace J2Net
             sbyte s => s.ToString(CultureInfo.InvariantCulture),
             Type t => JClass.toString(t),
             Array a => JClass.getName(a.GetType()) + "@" + ((uint)RuntimeHelpers.GetHashCode(a)).ToString("x"),
-            _ => o.ToString() ?? "null",
+            _ => o.ToString() is var r && r is not null && ReferenceEquals(r, o.GetType().ToString()) ? BaseString(o) : r ?? "null",   // no toString(): Class@hash
         };
         /// Objects.equals
         public static bool Eq(object? a, object? b)

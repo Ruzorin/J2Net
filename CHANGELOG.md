@@ -3,7 +3,31 @@
 Versions follow [Semantic Versioning](https://semver.org). While the version is 0.x, a minor version may change the API or
 the format of translated assemblies: translate your jars again after an update (the MSBuild integration does it by itself).
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+Bug fixes only. Several concern files; update if your Java code moves, copies or writes files.
+
+- **Full JDK mode, Linux: a target file could be lost.** `Files.move` with `REPLACE_EXISTING` between two file systems deleted
+  the old target and then failed with `UnsatisfiedLinkError`. The source file was not harmed. Moving a file between file systems
+  without that option and `Files.copy` with `COPY_ATTRIBUTES` failed with the same error. The cause was a missing native method.
+- **Default mode: writing with `CREATE` but without `TRUNCATE_EXISTING` cut the file off.** Java keeps the bytes behind the
+  ones it writes; J2Net emptied the file first. Calls without options were and are right.
+- Default mode: `Files.move` and `Files.copy` now treat folders, a file moved or copied onto itself, `ATOMIC_MOVE` and missing
+  target folders as the JVM does, with its exceptions.
+- Full JDK mode: `File.renameTo` replaces an empty folder and refuses to move between file systems, as on the JVM.
+- Full JDK mode: calling a default method that a JDK interface inherits from another one (`List.reversed()`) on a class of your own threw
+  `AbstractMethodError`.
+- Full JDK mode: `HashMap` ordered colliding `Long`, `Double` and other boxed keys differently from the JVM, and differently in every
+  run.
+- Full JDK mode: `getInterfaces()` of `String`, `Integer` and the other core classes named .NET interfaces; it now lists the Java ones,
+  and their methods can be called through reflection.
+- Full JDK mode: a JDK class that a jar names only in method signatures could stop the whole jar from loading.
+- An object without a `toString` of its own printed only its class name, without `@` and the hash code.
+- New in default mode: `Files.createTempDirectory`, `Files.setLastModifiedTime`, `File.renameTo`.
+- New tests: `FileOpsCheck` makes 67 moves, copies, deletions and writes, each in its own folder, in both modes;
+  `tests/fulljdk/run-small.sh` runs the full JDK mode programs.
+
+## 0.1.0
 
 First packaged version.
 

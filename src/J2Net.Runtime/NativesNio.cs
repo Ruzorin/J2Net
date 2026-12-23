@@ -31,6 +31,12 @@ public static unsafe partial class Natives
         [DllImport(L, SetLastError = true)] public static extern int chmod(byte* p, int m);
         [DllImport(L, SetLastError = true)] public static extern int fchmod(int fd, int m);
         [DllImport(L, SetLastError = true)] public static extern int chown(byte* p, int u, int g);
+        [DllImport(L, SetLastError = true)] public static extern int fchown(int fd, int u, int g);
+        [DllImport(L, SetLastError = true)] public static extern int lchown(byte* p, int u, int g);
+        [DllImport(L)] public static extern byte** getpwuid(int u);
+        [DllImport(L)] public static extern byte** getgrgid(int g);
+        [DllImport(L)] public static extern byte** getpwnam(byte* n);
+        [DllImport(L)] public static extern byte** getgrnam(byte* n);
         [DllImport(L, SetLastError = true)] public static extern nint readlink(byte* p, byte* b, nint n);
         [DllImport(L, SetLastError = true)] public static extern byte* realpath(byte* p, byte* b);
         [DllImport(L, SetLastError = true)] public static extern int utimensat(int d, byte* p, long* ts, int f);
@@ -70,6 +76,8 @@ public static unsafe partial class Natives
         public static void chmod0(long p, int m) => U(C.chmod(P(p), m));
         public static void fchmod0(int fd, int m) => U(C.fchmod(fd, m));
         public static void chown0(long p, int u, int g) => U(C.chown(P(p), u, g));
+        public static void fchown0(int fd, int u, int g) => U(C.fchown(fd, u, g));
+        public static void lchown0(long p, int u, int g) => U(C.lchown(P(p), u, g));
         public static sbyte[] readlink0(long p) { var b = stackalloc byte[4097]; b[U(C.readlink(P(p), b, 4096))] = 0; return Bytes(b); }
         public static sbyte[] realpath0(long p) { var r = C.realpath(P(p), null); if (r == null) throw UnixEx(Errno); var b = Bytes(r); C.free(r); return b; }
         static void Fill(object a, St* s)
@@ -101,8 +109,11 @@ public static unsafe partial class Natives
         public static int fgetxattr0(int fd, long n, long v, int l) => throw UnixEx(95);
         public static int flistxattr(int fd, long l, int n) => throw UnixEx(95);
         public static sbyte[] strerror(int e) => Bytes(C.strerror(e));
-        public static sbyte[] getpwuid(int u) => Utf(u == 0 ? "root" : Environment.UserName);
-        public static sbyte[] getgrgid(int g) => Utf(g == 0 ? "root" : g.ToString());
+        // struct passwd and struct group: name first, the number after two pointers (Linux and macOS)
+        static sbyte[] Name(byte** e, int id) { lock (Dirs) return e == null || e[0] == null ? Utf(id.ToString()) : Bytes(e[0]); }
+        static int Id(byte** e) { lock (Dirs) return e == null ? -1 : *(int*)(e + 2); }
+        public static sbyte[] getpwuid(int u) => Name(C.getpwuid(u), u); public static sbyte[] getgrgid(int g) => Name(C.getgrgid(g), g);
+        public static int getpwnam0(long n) => Id(C.getpwnam(P(n))); public static int getgrnam0(long n) => Id(C.getgrnam(P(n)));
     }
     static int Fd(object d) => F<int>(d, "fd");
     static nint Ioe(nint r) => r == -1 ? throw new java.io.IOException(Marshal.PtrToStringUTF8((nint)C.strerror(Errno))) : r;

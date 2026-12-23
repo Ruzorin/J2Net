@@ -603,6 +603,11 @@ namespace J2Net
             }
 
             // ------------------------------------------------------------ invoke / newInstance
+            static MethodInfo? Core(Type owner, string name, int n, object obj)
+            {
+                var jn = Rt.JClass.getName(owner).Replace('.', '/'); var c = jn == "java/lang/CharSequence" ? typeof(Rt.JCharSequence) : jn == "java/lang/Comparable" ? typeof(Rt.JComparable) : null;
+                return c is not null && Rt.InstOf(obj, jn) ? c.GetMethods(BindingFlags.Public | BindingFlags.Static).FirstOrDefault(x => x.Name == name && x.GetParameters().Length == n + 1) : null;
+            }
             internal static object? Invoke(Executable e, MM m, object? obj, object?[]? args)
             {
                 CheckAccess(e, m.Owner, m.Acc);
@@ -612,6 +617,15 @@ namespace J2Net
                 if (!ctor && !st)
                 {
                     if (obj is null) throw new java.lang.NullPointerException("Cannot invoke \"Object.getClass()\" because \"obj\" is null");
+                    if (!m.Owner.IsInstanceOfType(obj) && Core(m.Owner, m.Name, m.Params.Length, obj) is { } cm)
+                    {
+                        // String, Integer, ... are .NET values: they implement CharSequence and Comparable through static methods
+                        args ??= System.Array.Empty<object?>();
+                        if (args.Length != m.Params.Length) throw new java.lang.IllegalArgumentException($"wrong number of arguments: {args.Length} expected: {m.Params.Length}");
+                        var ps = cm.GetParameters();
+                        try { return Box(cm.Invoke(null, new object?[] { obj }.Concat(args.Select((a, i) => Arg(a, m.Params[i], ps[i + 1].ParameterType))).ToArray())); }
+                        catch (TargetInvocationException tie) { throw new InvocationTargetException(Exc.J(tie.InnerException ?? tie)); }
+                    }
                     if (!m.Owner.IsInstanceOfType(obj) && !(m.Owner == typeof(string) && obj is string)) throw new java.lang.IllegalArgumentException("object of type " + Rt.JClass.getName(obj.GetType()) + " is not an instance of " + Rt.JClass.getName(m.Owner));
                 }
                 args ??= System.Array.Empty<object?>();

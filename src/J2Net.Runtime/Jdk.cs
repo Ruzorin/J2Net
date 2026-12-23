@@ -90,6 +90,20 @@ public static class Jdk
             foreach (var l in lines) { var f = l.Split(' '); if (f[0] == "p") _pkg[f[1]] = f[2]; else { if (!_prov.TryGetValue(f[1], out var pl)) _prov[f[1]] = pl = new(); pl.Add(f[2]); } }
         }
     }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>> _req = new(StringComparer.Ordinal);
+    /// modules that a module's module-info requires, with the ones those pass on ("requires transitive" is not told apart)
+    public static HashSet<string> Requires(string module) => _req.GetOrAdd(module, m0 =>
+    {
+        var res = new HashSet<string>(StringComparer.Ordinal);
+        void Add(string m)
+        {
+            if (Resource(m, "module-info.class") is not { } mi) return;
+            var cf = ClassFile.Parse(mi); if (!cf.OtherAttributes.TryGetValue("Module", out var b)) return;
+            int p = 6; int U() { p += 2; return b[p - 2] << 8 | b[p - 1]; }
+            for (int n = U(); n > 0; n--) { var r = cf.Utf8(cf.Cp[U()]!.A); p += 4; if (res.Add(r)) Add(r); }
+        }
+        Add(module); return res;
+    });
     /// "provides S with I" entries of a module-info class (JVMS 4.7.25)
     static IEnumerable<(string, string)> Provides(ClassFile cf)
     {

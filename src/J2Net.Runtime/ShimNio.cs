@@ -278,9 +278,11 @@ namespace java.nio.file
         static FileMode Mode(Path p, object?[]? o)
         {
             bool exists = File.Exists(Os(p));
-            if (Has(o, StandardOpenOption.CREATE_NEW)) { if (exists) throw new FileAlreadyExistsException(p.P); return FileMode.CreateNew; }
-            if (o is null || o.Length == 0 || Has(o, StandardOpenOption.CREATE)) return Has(o, StandardOpenOption.APPEND) ? FileMode.Append : FileMode.Create;
-            if (!exists) throw new NoSuchFileException(p.P);
+            if (Has(o, StandardOpenOption.CREATE_NEW)) { if (exists || Directory.Exists(Os(p))) throw new FileAlreadyExistsException(p.P); return FileMode.CreateNew; }
+            if (o is null || o.Length == 0) return FileMode.Create;
+            // without TRUNCATE_EXISTING the bytes behind the written ones stay
+            if (Has(o, StandardOpenOption.CREATE)) return Has(o, StandardOpenOption.APPEND) ? FileMode.Append : Has(o, StandardOpenOption.TRUNCATE_EXISTING) ? FileMode.Create : FileMode.OpenOrCreate;
+            if (!exists && !Directory.Exists(Os(p))) throw new NoSuchFileException(p.P);
             return Has(o, StandardOpenOption.APPEND) ? FileMode.Append : Has(o, StandardOpenOption.TRUNCATE_EXISTING) ? FileMode.Truncate : FileMode.Open;
         }
         public static Path write(Path p, sbyte[] bytes, OpenOption[] o)
@@ -306,18 +308,37 @@ namespace java.nio.file
             var m = Mode(p, o);
             return new(Rt.JFiles.Io(p, () => new java.io.OutputStreamWriter(new StreamWriter(new FileStream(Os(p), m, FileAccess.Write), cs.E))));
         }
-        public static Path copy(Path a, Path b, CopyOption[] o)
+        /// the checks shared by copy and move; true = source and target are the same file, nothing to do
+        static bool Prepare(Path a, Path b, CopyOption[] o)
         {
             if (!exists(a, Array.Empty<LinkOption>())) throw new NoSuchFileException(a.P);
-            if (exists(b, Array.Empty<LinkOption>()) && !Has(o, StandardCopyOption.REPLACE_EXISTING)) throw new FileAlreadyExistsException(b.P);
-            if (Directory.Exists(Os(a))) { Directory.CreateDirectory(Os(b)); return b; }
-            File.Copy(Os(a), Os(b), true); return b;
+            if (!exists(b, Array.Empty<LinkOption>())) return false;
+            if (isSameFile(a, b)) return true;
+            if (!Has(o, StandardCopyOption.REPLACE_EXISTING)) throw new FileAlreadyExistsException(b.P);
+            delete(b);   // a folder that is not empty: DirectoryNotEmptyException, nothing deleted
+            return false;
+        }
+        public static Path copy(Path a, Path b, CopyOption[] o)
+        {
+            if (Prepare(a, b, o)) return b;
+            Rt.JFiles.Io(b, () =>
+            {
+                if (Directory.Exists(Os(a))) Directory.CreateDirectory(Os(b)); else File.Copy(Os(a), Os(b), false);
+                if (!Has(o, StandardCopyOption.COPY_ATTRIBUTES)) { if (!Directory.Exists(Os(b))) File.SetLastWriteTimeUtc(Os(b), DateTime.UtcNow); return; }
+                File.SetLastWriteTimeUtc(Os(b), File.GetLastWriteTimeUtc(Os(a)));
+            });
+            return b;
         }
         public static Path move(Path a, Path b, CopyOption[] o)
         {
-            if (!exists(a, Array.Empty<LinkOption>())) throw new NoSuchFileException(a.P);
-            if (exists(b, Array.Empty<LinkOption>()) && !Has(o, StandardCopyOption.REPLACE_EXISTING)) throw new FileAlreadyExistsException(b.P);
-            if (Directory.Exists(Os(a))) Directory.Move(Os(a), Os(b)); else File.Move(Os(a), Os(b), true);
+            bool folder = Directory.Exists(Os(a));
+            // an atomic move replaces a file in one step, with or without REPLACE_EXISTING
+            if (Has(o, StandardCopyOption.ATOMIC_MOVE) && !folder && !Directory.Exists(Os(b))) { if (!File.Exists(Os(a))) throw new NoSuchFileException(a.P, b.P, null); }
+            else if (Prepare(a, b, o)) return b;
+            try { if (folder) Directory.Move(Os(a), Os(b)); else File.Move(Os(a), Os(b), true); }
+            catch (System.IO.IOException e) when (e is DirectoryNotFoundException or FileNotFoundException) { throw new NoSuchFileException(a.P, b.P, null); }
+            catch (UnauthorizedAccessException) { throw new AccessDeniedException(a.P, b.P, null); }
+            catch (System.IO.IOException e) { throw new FileSystemException(a.P, b.P, e.Message); }
             return b;
         }
         static IEnumerable<string> Entries(Path dir)
@@ -368,11 +389,18 @@ namespace java.nio.file
             }
             public void close() => _closed = true;
         }
+        public static Path setLastModifiedTime(Path p, java.nio.file.attribute.FileTime t)
+        {
+            if (!exists(p, Array.Empty<LinkOption>())) throw new NoSuchFileException(p.P);
+            var u = DateTimeOffset.FromUnixTimeMilliseconds(t.toMillis()).UtcDateTime; if (Directory.Exists(Os(p))) Directory.SetLastWriteTimeUtc(Os(p), u); else File.SetLastWriteTimeUtc(Os(p), u);
+            return p;
+        }
         public static java.nio.file.attribute.FileTime getLastModifiedTime(Path p, LinkOption[] o)
         {
             if (!exists(p, o)) throw new NoSuchFileException(p.P);
             return java.nio.file.attribute.FileTime.fromMillis(new DateTimeOffset(File.GetLastWriteTimeUtc(Os(p))).ToUnixTimeMilliseconds());
         }
+        public static Path createTempDirectory(string? prefix, java.nio.file.attribute.FileAttribute[] a) => Path.of(Directory.CreateTempSubdirectory(prefix).FullName, Array.Empty<string>());
         public static Path createTempFile(string? prefix, string? suffix, java.nio.file.attribute.FileAttribute[] a)
         {
             var f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), (prefix ?? "") + Random.Shared.NextInt64(long.MaxValue) + (suffix ?? ".tmp"));
@@ -427,6 +455,20 @@ namespace java.io
         public bool mkdirs() { if (exists()) return false; try { Directory.CreateDirectory(Rt.JFiles.Os(_p)); return true; } catch (Exception) { return false; } }
         public bool mkdir() { if (exists() || getParentFile() is { } p && !p.isDirectory()) return false; Directory.CreateDirectory(Rt.JFiles.Os(_p)); return true; }
         public bool delete() { try { if (isDirectory()) { if (Directory.EnumerateFileSystemEntries(Rt.JFiles.Os(_p)).Any()) return false; Directory.Delete(Rt.JFiles.Os(_p)); return true; } if (isFile()) { System.IO.File.Delete(Rt.JFiles.Os(_p)); return true; } } catch (Exception) { } return false; }
+        /// like rename(2): an existing file is replaced, a folder only if it is empty and the source is a folder, too
+        public bool renameTo(File to)
+        {
+            string a = Rt.JFiles.Os(_p), b = Rt.JFiles.Os(to._p);
+            try
+            {
+                if (System.IO.File.Exists(a)) { if (Directory.Exists(b)) return false; if (getAbsolutePath() != to.getAbsolutePath()) System.IO.File.Move(a, b, true); return true; }
+                if (!Directory.Exists(a) || System.IO.File.Exists(b)) return false;
+                if (getAbsolutePath() == to.getAbsolutePath()) return true;
+                if (Directory.Exists(b)) { if (Directory.EnumerateFileSystemEntries(b).Any()) return false; Directory.Delete(b); }
+                Directory.Move(a, b); return true;
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return false; }
+        }
         public long length() => isFile() ? new FileInfo(Rt.JFiles.Os(_p)).Length : 0;
         public string[]? list() => isDirectory() ? Directory.EnumerateFileSystemEntries(Rt.JFiles.Os(_p)).Select(System.IO.Path.GetFileName).Select(x => x!).ToArray() : null;
         public File[]? listFiles() => list()?.Select(n => new File(this, n)).ToArray();
