@@ -284,7 +284,7 @@ public static unsafe partial class Natives
         public static string[]? list0(object u, object f) => I(f) is DirectoryInfo d ? d.GetFileSystemInfos().Select(x => x.Name).ToArray() : null;
         public static bool createDirectory0(object u, object f) => I(f) is null && Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(P(f)))) && Try(() => Directory.CreateDirectory(P(f)));
         static unsafe bool Posix(string a, string b) { fixed (byte* x = System.Text.Encoding.UTF8.GetBytes(a + "\0"), y = System.Text.Encoding.UTF8.GetBytes(b + "\0")) return C.rename(x, y) == 0; }
-        public static bool rename0(object u, object a, object b) => !OperatingSystem.IsWindows() ? Posix(P(a), P(b)) : I(a) switch { DirectoryInfo d => Try(() => d.MoveTo(P(b))), FileInfo i => Try(() => i.MoveTo(P(b), true)), _ => false };
+        public static bool rename0(object u, object a, object b) => !OperatingSystem.IsWindows() ? Posix(P(a), P(b)) : I(a) switch { DirectoryInfo d => Try(() => d.MoveTo(P(b))), FileInfo i => Try(() => i.MoveTo(P(b), false)), _ => false };   // Windows does not replace a target
         public static bool setLastModifiedTime0(object u, object f, long t) => I(f) is { } i && Try(() => i.LastWriteTimeUtc = DateTimeOffset.FromUnixTimeMilliseconds(t).UtcDateTime);
         public static bool setReadOnly0(object u, object f) => I(f) is { } i && Try(() => i.Attributes |= FileAttributes.ReadOnly);
         public static bool setPermission0(object u, object f, int a, bool on, bool owner) => I(f) is not null && !OperatingSystem.IsWindows() && Try(() => { var m = File.GetUnixFileMode(P(f)); var bit = owner ? (UnixFileMode)(a << 6) : (UnixFileMode)(a << 6 | a << 3 | a); File.SetUnixFileMode(P(f), on ? m | bit : m & ~bit); });

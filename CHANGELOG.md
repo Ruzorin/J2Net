@@ -3,6 +3,15 @@
 Versions follow [Semantic Versioning](https://semver.org). While the version is 0.x, a minor version may change the API or
 the format of translated assemblies: translate your jars again after an update (the MSBuild integration does it by itself).
 
+## 0.1.2
+
+Update from 0.1.1 if your Java code renames files on Windows.
+
+- **`File.renameTo` on Windows could overwrite a file (default mode).** If the target existed, J2Net replaced it and returned `true`.
+  Java on Windows returns `false` and keeps both files. The same went for renaming a folder onto an empty folder. The method was
+  new in 0.1.1; older versions did not have it. Linux and macOS replace the target, as Java does there.
+- Opening a folder as a file on Windows throws `AccessDeniedException`, as Java does there, not `FileSystemException`.
+
 ## 0.1.1
 
 Bug fixes only. Several concern files; update if your Java code moves, copies or writes files.

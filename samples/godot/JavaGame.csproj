@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="J2Net" Version="0.1.1" />
+    <PackageReference Include="J2Net" Version="0.1.2" />
     <JavaReference Include="libs/*.jar" />
   </ItemGroup>
 </Project>

@@ -455,15 +455,27 @@ namespace java.io
         public bool mkdirs() { if (exists()) return false; try { Directory.CreateDirectory(Rt.JFiles.Os(_p)); return true; } catch (Exception) { return false; } }
         public bool mkdir() { if (exists() || getParentFile() is { } p && !p.isDirectory()) return false; Directory.CreateDirectory(Rt.JFiles.Os(_p)); return true; }
         public bool delete() { try { if (isDirectory()) { if (Directory.EnumerateFileSystemEntries(Rt.JFiles.Os(_p)).Any()) return false; Directory.Delete(Rt.JFiles.Os(_p)); return true; } if (isFile()) { System.IO.File.Delete(Rt.JFiles.Os(_p)); return true; } } catch (Exception) { } return false; }
-        /// like rename(2): an existing file is replaced, a folder only if it is empty and the source is a folder, too
+        // Windows never replaces a target. J2NET_TEST_RENAME=windows applies that rule elsewhere, for the tests
+        static readonly bool KeepTarget = OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("J2NET_TEST_RENAME") == "windows";
+        /// Linux and macOS, like rename(2): an existing file is replaced, a folder only if it is empty and the source is a folder, too.
+        /// Windows: false if the target exists, whatever it is
         public bool renameTo(File to)
         {
-            string a = Rt.JFiles.Os(_p), b = Rt.JFiles.Os(to._p);
+            string a = Rt.JFiles.Os(_p), b = Rt.JFiles.Os(to._p); bool file = System.IO.File.Exists(a);
             try
             {
-                if (System.IO.File.Exists(a)) { if (Directory.Exists(b)) return false; if (getAbsolutePath() != to.getAbsolutePath()) System.IO.File.Move(a, b, true); return true; }
-                if (!Directory.Exists(a) || System.IO.File.Exists(b)) return false;
+                if (!file && !Directory.Exists(a)) return false;
                 if (getAbsolutePath() == to.getAbsolutePath()) return true;
+                if (KeepTarget)
+                {
+                    // another spelling of the same name (a.txt, A.txt) is a rename, not an existing target
+                    bool respelled = OperatingSystem.IsWindows() && getAbsolutePath().Equals(to.getAbsolutePath(), StringComparison.OrdinalIgnoreCase);
+                    if (!respelled && (System.IO.File.Exists(b) || Directory.Exists(b))) return false;
+                    if (file) System.IO.File.Move(a, b, false); else Directory.Move(a, b);
+                    return true;
+                }
+                if (file) { if (Directory.Exists(b)) return false; System.IO.File.Move(a, b, true); return true; }
+                if (System.IO.File.Exists(b)) return false;
                 if (Directory.Exists(b)) { if (Directory.EnumerateFileSystemEntries(b).Any()) return false; Directory.Delete(b); }
                 Directory.Move(a, b); return true;
             }
@@ -498,7 +510,7 @@ namespace J2Net
                 try { return f(); }
                 catch (FileNotFoundException) { throw new java.nio.file.NoSuchFileException(p.P); }
                 catch (DirectoryNotFoundException) { throw new java.nio.file.NoSuchFileException(p.P); }
-                catch (UnauthorizedAccessException) { if (Directory.Exists(Os(p))) throw new java.nio.file.FileSystemException(p.P, null, "Is a directory"); throw new java.nio.file.AccessDeniedException(p.P); }
+                catch (UnauthorizedAccessException) { if (!OperatingSystem.IsWindows() && Directory.Exists(Os(p))) throw new java.nio.file.FileSystemException(p.P, null, "Is a directory"); throw new java.nio.file.AccessDeniedException(p.P); }
                 catch (System.IO.IOException e) { throw new java.io.IOException(p.P + ": " + e.Message); }
             }
             public static void Io(java.nio.file.Path p, Action f) => Io(p, () => { f(); return 0; });
