@@ -131,20 +131,22 @@ public static unsafe partial class Natives
         public static void closeIntFD(int fd) => C.close(fd); public static long allocationGranularity0() => Environment.SystemPageSize; public static int setDirect0(object d) => -1;
     }
     public static class sun_nio_ch_FileDispatcherImpl { public static void init0() { } public static long transferTo0(object a, long p, long n, object b, bool ap) => -4; public static long transferFrom0(object a, object b, long p, long n, bool ap) => -4; }
-    public static class sun_nio_ch_UnixDispatcher { public static void init() { } public static void close0(object d) { int f = Fd(d); if (f != -1) { F<int>(d, "fd") = -1; Ioe(C.close(f)); } } public static void preClose0(object d) { } }
+    public static class sun_nio_ch_UnixDispatcher { public static void init() { } public static void close0(object d) { int f = Fd(d); if (f != -1) { F<int>(d, "fd") = -1; Ioe(C.close(f)); } } public static void preClose0(object d) { int f = Fd(d); if (f >= 0) PreClose(f); } }
     public static class sun_nio_ch_NativeThread { public static void init() { } public static bool supportPendingSignals0() => false; public static long current0() => 1; public static void signal0(long t) { } }
     public static class sun_nio_ch_IOUtil
     {
         public static int fdVal(object d) => Fd(d); public static void setfdVal(object d, int v) => F<int>(d, "fd") = v; public static int fdLimit() => 1 << 20; public static int iovMax() => 1024; public static long writevMax() => int.MaxValue;
-        public static bool randomBytes(sbyte[] b) { System.Security.Cryptography.RandomNumberGenerator.Fill((byte[])(Array)b); return true; } public static void configureBlocking(object d, bool b) { }
+        public static bool randomBytes(sbyte[] b) { System.Security.Cryptography.RandomNumberGenerator.Fill((byte[])(Array)b); return true; } public static void configureBlocking(object d, bool b) => Blocking(Fd(d), b); public static void initIDs() { }
+        public static long makePipe(bool blocking) => Pipe(blocking); public static int write1(int fd, sbyte b) => (int)Io(C.write(fd, (byte*)&b, 1), false);
+        public static bool drain(int fd) { var b = stackalloc byte[128]; bool any = false; while (true) { var n = C.read(fd, b, 128); if (n > 0) any = true; if (n < 128) return any; } }
+        public static int drain1(int fd) { byte b; var n = C.read(fd, &b, 1); return n >= 0 ? (int)n : Errno == EAGAIN ? 0 : Errno == EINTR ? INTERRUPTED : throw new java.io.IOException(Err(Errno)); }
     }
     public static class sun_nio_ch_FileKey { public static void init(object k, object fd, long[] st) { St s; Ioe(C.fstat(Fd(fd), &s)); st[0] = s.Dev; st[1] = s.Ino; } }
 
-    // ------------------------------------------------------------------ java.net name service (sockets are not implemented)
+    // ------------------------------------------------------------------ java.net name service (sockets: NativesNet.cs)
     public static class java_net_InetAddress { public static void init() { } public static bool isIPv4Available() => true; public static bool isIPv6Supported() => false; }
     public static class java_net_Inet4Address { public static void init() { } }
     public static class java_net_Inet6Address { public static void init() { } }
-    public static class java_net_NetworkInterface { public static void init() { } }
     public static class java_net_Inet4AddressImpl
     {
         public static string getLocalHostName(object o) => Environment.MachineName;

@@ -12,17 +12,31 @@ namespace J2Net
 {
     /// one mapping. Plain chains use Link only; tree buckets also use Back (sequence predecessor), Up/Kids/Red (tree);
     /// LinkedHashMap's whole-map order uses Older/Newer.
-    internal sealed class Cell : Map.Entry
+    /// The tree fields live in a side object that only cells of a tree bucket have, the order fields in a subclass for
+    /// linked maps: a cell of a plain HashMap stays small.
+    internal class Cell : Map.Entry
     {
         internal readonly int Code;
         internal readonly object? K;
         internal object? V;
-        internal Cell? Link, Back, Up, Older, Newer;
-        internal readonly Cell?[] Kids = new Cell?[2];
-        internal bool Red;
+        internal Cell? Link;
+        Twig? _twig;
+        sealed class Twig { internal Cell? Back, Up, Left, Right; internal bool Red; }
+        Twig T => _twig ??= new Twig();
+        internal Cell? Back { get => _twig?.Back; set { if (value is not null || _twig is not null) T.Back = value; } }
+        internal Cell? Up { get => _twig?.Up; set { if (value is not null || _twig is not null) T.Up = value; } }
+        internal bool Red { get => _twig is { Red: true }; set { if (value || _twig is not null) T.Red = value; } }
+        internal KidPair Kids => new(this);
+        internal readonly struct KidPair(Cell c)
+        {
+            internal Cell? this[int side] => c._twig is { } t ? side == 0 ? t.Left : t.Right : null;
+        }
+        internal void SetKid(int side, Cell? k) { if (k is null && _twig is null) return; if (side == 0) T.Left = k; else T.Right = k; }
+        internal Cell? Older { get => Unsafe.As<LinkedCell>(this).Prev; set => Unsafe.As<LinkedCell>(this).Prev = value; }
+        internal Cell? Newer { get => Unsafe.As<LinkedCell>(this).Next; set => Unsafe.As<LinkedCell>(this).Next = value; }
 
         internal Cell(int code, object? k, object? v) { Code = code; K = k; V = v; }
-        internal Cell CopyBare() => new(Code, K, V);
+        internal Cell CopyBare() => this is LinkedCell ? new LinkedCell(Code, K, V) : new Cell(Code, K, V);
 
         public object? getKey() => K;
         public object? getValue() => V;
@@ -31,12 +45,15 @@ namespace J2Net
         public override int GetHashCode() => Rt.Hash(K) ^ Rt.Hash(V);
         public override bool Equals(object? o) => ReferenceEquals(o, this) || (o is Map.Entry e && Rt.Eq(K, e.getKey()) && Rt.Eq(V, e.getValue()));
 
-        internal void ClearTree() { Up = null; Kids[0] = Kids[1] = null; Red = false; }
+        internal void ClearTree() { if (_twig is { } t) { t.Up = t.Left = t.Right = null; t.Red = false; } }
     }
+    /// a cell of a LinkedHashMap
+    internal sealed class LinkedCell(int code, object? k, object? v) : Cell(code, k, v) { internal Cell? Prev, Next; }
 
     /// a tree bucket: Head = first cell of the iteration sequence, Top = tree root
-    internal sealed class Grove
+    internal sealed class Grove : Cell
     {
+        internal Grove() : base(int.MinValue, null, null) { }
         internal Cell? Head, Top;
 
         internal int Count() { int n = 0; for (var c = Head; c != null; c = c.Link) n++; return n; }
@@ -153,7 +170,7 @@ namespace J2Net
         void Hang(Cell? parent, int side, Cell c)
         {
             c.Up = parent;
-            if (parent is null) Top = c; else parent.Kids[side] = c;
+            if (parent is null) Top = c; else parent.SetKid(side, c);
             c.Red = true;
             RepairAfterInsert(c);
         }
@@ -194,17 +211,17 @@ namespace J2Net
             var bUp = b.Up; var bR = b.Kids[1];          // b has no left child (leftmost)
             // b takes a's place
             b.Up = aUp;
-            if (aUp is null) Top = b; else aUp.Kids[ReferenceEquals(aUp.Kids[0], a) ? 0 : 1] = b;
-            b.Kids[0] = aL; if (aL is not null) aL.Up = b;
-            if (ReferenceEquals(bUp, a)) { b.Kids[1] = a; a.Up = b; }
+            if (aUp is null) Top = b; else aUp.SetKid(ReferenceEquals(aUp.Kids[0], a) ? 0 : 1, b);
+            b.SetKid(0, aL); if (aL is not null) aL.Up = b;
+            if (ReferenceEquals(bUp, a)) { b.SetKid(1, a); a.Up = b; }
             else
             {
-                b.Kids[1] = aR; if (aR is not null) aR.Up = b;
-                a.Up = bUp; bUp!.Kids[ReferenceEquals(bUp.Kids[0], b) ? 0 : 1] = a;
+                b.SetKid(1, aR); if (aR is not null) aR.Up = b;
+                a.Up = bUp; bUp!.SetKid(ReferenceEquals(bUp.Kids[0], b) ? 0 : 1, a);
             }
             // a takes b's old children
-            a.Kids[0] = null;
-            a.Kids[1] = bR; if (bR is not null) bR.Up = a;
+            a.SetKid(0, null);
+            a.SetKid(1, bR); if (bR is not null) bR.Up = a;
         }
 
         void Replace(Cell old, Cell? by)
@@ -212,7 +229,7 @@ namespace J2Net
             var p = old.Up;
             if (by is not null) by.Up = p;
             if (p is null) Top = by;
-            else p.Kids[ReferenceEquals(p.Kids[0], old) ? 0 : 1] = by;
+            else p.SetKid(ReferenceEquals(p.Kids[0], old) ? 0 : 1, by);
         }
 
         // ------------------------------------------------------------ red-black repair (CLRS, side-indexed)
@@ -224,9 +241,9 @@ namespace J2Net
         {
             var up = n.Kids[1 - side]!;
             var inner = up.Kids[side];
-            n.Kids[1 - side] = inner; if (inner is not null) inner.Up = n;
+            n.SetKid(1 - side, inner); if (inner is not null) inner.Up = n;
             Replace(n, up);
-            up.Kids[side] = n; n.Up = up;
+            up.SetKid(side, n); n.Up = up;
         }
 
         void RepairAfterInsert(Cell x)

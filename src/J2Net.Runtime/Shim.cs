@@ -231,6 +231,8 @@ namespace J2Net
             return labels.Length;
         }
 
+        /// checkcast Integer / Long / ... (type test only, the value stays boxed)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static object? CheckBox<T>(object? o) where T : struct => o is null or T ? o : CheckType(o, typeof(T));
         public static object? CheckType(object? o, Type t) => o is null || t.IsInstanceOfType(o) ? o : throw new java.lang.ClassCastException(Exc.CastMessage(o.GetType().FullName!, t.FullName!));
         public static object? CheckCast(object? o, string javaName) => o is null || InstOf(o, javaName) ? o : throw new java.lang.ClassCastException(Exc.CastMessage(o.GetType().FullName!, javaName.Replace('/', '.')));
 
@@ -238,7 +240,14 @@ namespace J2Net
         {
             /// JDK: java.lang.String.hashCode: s[0]*31^(n-1) + ... (string switch and HashMap order parity)
             public static readonly java.util.Comparator CASE_INSENSITIVE_ORDER = new java.util.Cmp.Fn((a, b) => compareToIgnoreCase((string)a!, (string)b!));
-            public static int hashCode(string s) { int h = 0; foreach (var c in s) h = unchecked(31 * h + c); return h; }
+            public static int hashCode(string s)
+            {
+                // four characters per step: the multiplications no longer wait for each other
+                int h = 0, i = 0, n = s.Length; var t = s.AsSpan();
+                for (; n - i >= 4; i += 4) h = unchecked(923521 * h + 29791 * t[i] + 961 * t[i + 1] + 31 * t[i + 2] + t[i + 3]);
+                for (; i < n; i++) h = unchecked(31 * h + t[i]);
+                return h;
+            }
             public static bool equals(string s, object? o) => Nn(s) is not null && o is string t && string.Equals(s, t, StringComparison.Ordinal);
             public static bool equalsIgnoreCase(string s, string? o) => Nn(s) is not null && o is not null && s.Length == o.Length && compareToIgnoreCase(s, o) == 0;
             public static bool contentEquals(string s, object? cs) => Nn(s) is not null && Str(Nn(cs)) == s;
@@ -251,7 +260,7 @@ namespace J2Net
                 for (int i = 0; i < n; i++)
                 {
                     char a = s[i], b = o[i];
-                    if (a != b) { a = char.ToUpperInvariant(a); b = char.ToUpperInvariant(b); if (a != b) { a = char.ToLowerInvariant(a); b = char.ToLowerInvariant(b); if (a != b) return a - b; } }
+                    if (a != b) { a = CaseMap.Up1(a); b = CaseMap.Up1(b); if (a != b) { a = CaseMap.Low1(a); b = CaseMap.Low1(b); if (a != b) return a - b; } }
                 }
                 return s.Length - o.Length;
             }
@@ -261,10 +270,10 @@ namespace J2Net
             public static int codePointAt(string s, int i) { CheckIndex(i, s.Length, true); return char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i]; }
             public static bool isEmpty(string s) => s.Length == 0;
             public static bool isBlank(string s) => s.All(c => char.IsWhiteSpace(c));
-            public static string toLowerCase(string s) => s.ToLowerInvariant();
-            public static string toUpperCase(string s) => s.ToUpperInvariant();
-            public static string toLowerCase(string s, object locale) => s.ToLowerInvariant();
-            public static string toUpperCase(string s, object locale) => s.ToUpperInvariant();
+            public static string toLowerCase(string s) => CaseMap.Lower(s, java.util.Locale.getDefault());
+            public static string toUpperCase(string s) => CaseMap.Upper(s, java.util.Locale.getDefault());
+            public static string toLowerCase(string s, object locale) => CaseMap.Lower(s, locale);
+            public static string toUpperCase(string s, object locale) => CaseMap.Upper(s, locale);
             /// JDK: String.trim: strips chars <= ' '
             public static string trim(string s) { int a = 0, b = s.Length; while (a < b && s[a] <= ' ') a++; while (b > a && s[b - 1] <= ' ') b--; return a == 0 && b == s.Length ? s : s[a..b]; }
             public static string strip(string s) => s.Trim();
@@ -299,6 +308,11 @@ namespace J2Net
             public static string _new(char[] v, int off, int count) { if (v is null) throw new java.lang.NullPointerException(); if (off < 0 || count < 0 || off > v.Length - count) throw new java.lang.StringIndexOutOfBoundsException("offset " + off + ", count " + count + ", length " + v.Length); return new string(v, off, count); }
             public static string _new(sbyte[] b) => Utf8.GetString((byte[])(Array)(b ?? throw new java.lang.NullPointerException()));
             public static string _new(java.lang.StringBuilder sb) => sb.toString();
+            public static sbyte[] getBytes(string s, java.nio.charset.Charset cs) => Encode(s, ((java.nio.charset.Charset)Nn(cs)!).E);
+            public static sbyte[] getBytes(string s, string cs) => Encode(s, java.io.Streams.Enc((string)Nn(cs)!));
+            static sbyte[] Encode(string s, Encoding e) => e is UTF8Encoding ? getBytes(s) : SB(e.GetBytes(s))!;   // UTF-8: '?' for an unpaired surrogate
+            public static string _new(sbyte[] b, java.nio.charset.Charset cs) => ((java.nio.charset.Charset)Nn(cs)!).E.GetString((byte[])(Array)(sbyte[])Nn(b)!);
+            public static string _new(sbyte[] b, string cs) => java.io.Streams.Enc((string)Nn(cs)!).GetString((byte[])(Array)(sbyte[])Nn(b)!);
             public static sbyte[] getBytes(string s) { var b = new sbyte[Utf8.GetByteCount(s)]; Utf8.GetBytes(s, System.Runtime.InteropServices.MemoryMarshal.AsBytes(b.AsSpan())); return b; }
             /// Java encodes an unpaired surrogate as '?'
             static readonly Encoding Utf8 = Encoding.GetEncoding(65001, new EncoderReplacementFallback("?"), new DecoderReplacementFallback("\uFFFD"));
@@ -326,7 +340,7 @@ namespace J2Net
             public static string valueOf(char[] c, int off, int n) => new(c, off, n);
             public static string copyValueOf(char[] c) => new(c);
             public static string format(string fmt, object?[] args) => JFormat.Format(fmt, args);
-            public static string format(object? locale, string fmt, object?[] args) => JFormat.Format(fmt, args);
+            public static string format(object? locale, string fmt, object?[] args) => JFormat.Format((java.util.Locale?)locale, fmt, args);
             public static string formatted(string fmt, object?[] args) => JFormat.Format(fmt, args);
             public static string join(object? sep, object?[] parts) => string.Join(Str(Nn(sep)), parts.Select(Str));
             public static string join(object? sep, java.lang.Iterable parts) { var sb = new StringBuilder(); var it = parts.iterator(); bool first = true; while (it.hasNext()) { if (!first) sb.Append(Str(sep)); first = false; sb.Append(Str(it.next())); } return sb.ToString(); }
@@ -342,9 +356,9 @@ namespace J2Net
             public static object valueOf(int i) => (uint)(i + 128) < 256u ? Cache[i + 128] : i;
             public static object valueOf(string s) => parseInt(s);
             public static object valueOf(string s, int radix) => parseInt(s, radix);
-            public static int intValue(object o) => JNumber.intValue(o);
-            public static long longValue(object o) => JNumber.longValue(o);
-            public static double doubleValue(object o) => JNumber.doubleValue(o);
+            public static int intValue(object o) => o is int i ? i : JNumber.intValue(o);
+            public static long longValue(object o) => o is int i ? i : JNumber.longValue(o);
+            public static double doubleValue(object o) => o is int i ? i : JNumber.doubleValue(o);
             public static float floatValue(object o) => JNumber.floatValue(o);
             public static int sum(int a, int b) => unchecked(a + b);
             public static int max(int a, int b) => Math.Max(a, b);
@@ -397,7 +411,7 @@ namespace J2Net
             static readonly object[] Cache = Enumerable.Range(-128, 256).Select(i => (object)(long)i).ToArray();
             public static object valueOf(long l) => (ulong)(l + 128) < 256ul ? Cache[l + 128] : l;
             public static object valueOf(string s) => parseLong(s);
-            public static long longValue(object o) => JNumber.longValue(o);
+            public static long longValue(object o) => o is long l ? l : JNumber.longValue(o);
             public static int intValue(object o) => JNumber.intValue(o);
             public static double doubleValue(object o) => JNumber.doubleValue(o);
             public static float floatValue(object o) => JNumber.floatValue(o);
@@ -443,26 +457,26 @@ namespace J2Net
             }
             public static object decode(string s) => (long)DecodeCore(s, long.MinValue, long.MaxValue);
             /// JDK: Integer/Long.parseInt core: sign, Character.digit(c, radix) >= 0 for every char, range check
-            internal static long ParseCore(string s, int radix, BigInteger min, BigInteger max)
+            internal static long ParseCore(string s, int radix, long min, long max)
             {
                 if (radix < 2) throw new java.lang.NumberFormatException("radix " + radix + " less than Character.MIN_RADIX");
                 if (radix > 36) throw new java.lang.NumberFormatException("radix " + radix + " greater than Character.MAX_RADIX");
                 int i = 0, n = s.Length; bool neg = false;
                 if (n == 0) throw java.lang.NumberFormatException.forInputString(s, radix);
                 if (s[0] is '-' or '+') { neg = s[0] == '-'; i = 1; if (n == 1) throw java.lang.NumberFormatException.forInputString(s, radix); }
-                BigInteger v = 0;
+                ulong limit = neg ? unchecked(0UL - (ulong)min) : (ulong)max, v = 0, r = (ulong)radix;
                 for (; i < n; i++)
                 {
-                    int d = JCharacter.digit(s[i], radix);
+                    int c = s[i] - '0', d = (uint)c < 10u && c < radix ? c : JCharacter.digit(s[i], radix);
                     if (d < 0) throw java.lang.NumberFormatException.forInputString(s, radix);
-                    v = v * radix + d;
-                    if (v > max + 1) throw java.lang.NumberFormatException.forInputString(s, radix);
+                    // v <= limit <= 2^63 here; only values beyond 2^58 can wrap around (radix up to 36)
+                    if (v >= 1UL << 58 && v > (ulong.MaxValue - (ulong)d) / r) throw java.lang.NumberFormatException.forInputString(s, radix);
+                    v = v * r + (ulong)d;
+                    if (v > limit) throw java.lang.NumberFormatException.forInputString(s, radix);
                 }
-                if (neg) v = -v;
-                if (v < min || v > max) throw java.lang.NumberFormatException.forInputString(s, radix);
-                return (long)v;
+                return neg ? unchecked((long)(0UL - v)) : (long)v;
             }
-            internal static long DecodeCore(string s, BigInteger min, BigInteger max)
+            internal static long DecodeCore(string s, long min, long max)
             {
                 if (s.Length == 0) throw new java.lang.NumberFormatException("Zero length string");
                 int i = 0; bool neg = false;
@@ -533,17 +547,18 @@ namespace J2Net
             public static bool isLetter(char c) => char.IsLetter(c);
             public static bool isLetterOrDigit(char c) => char.IsLetterOrDigit(c);
             public static bool isAlphabetic(int c) => c < 0x10000 ? char.IsLetter((char)c) || CharUnicodeInfo.GetUnicodeCategory((char)c) == UnicodeCategory.LetterNumber : true;
-            public static bool isUpperCase(char c) => char.IsUpper(c);
-            public static bool isLowerCase(char c) => char.IsLower(c);
+            public static bool isUpperCase(char c) => CaseMap.IsUp(c);
+            public static bool isLowerCase(char c) => CaseMap.IsLow(c);
             /// JDK: Character.isWhitespace: space separators except no-break spaces, plus \t \n \u000B \f \r \u001C-\u001F
-            public static bool isWhitespace(char c) => c is '\t' or '\n' or '\u000B' or '\f' or '\r' or '\u001C' or '\u001D' or '\u001E' or '\u001F'
+            public static bool isWhitespace(char c) => c < 128 ? c is ' ' or >= '\t' and <= '\r' or >= '\u001C' and <= '\u001F' : WideSpace(c);
+            static bool WideSpace(char c) => c is '\t' or '\n' or '\u000B' or '\f' or '\r' or '\u001C' or '\u001D' or '\u001E' or '\u001F'
                 || (CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator && c is not '\u00A0' and not '\u2007' and not '\u202F');
             public static bool isWhitespace(int c) => c < 0x10000 && isWhitespace((char)c);
             public static bool isSpaceChar(char c) => CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
-            public static char toUpperCase(char c) => char.ToUpperInvariant(c);
-            public static char toLowerCase(char c) => char.ToLowerInvariant(c);
-            public static int toUpperCase(int c) => c < 0x10000 ? char.ToUpperInvariant((char)c) : c;
-            public static int toLowerCase(int c) => c < 0x10000 ? char.ToLowerInvariant((char)c) : c;
+            public static char toUpperCase(char c) => CaseMap.Up1(c);
+            public static char toLowerCase(char c) => CaseMap.Low1(c);
+            public static int toUpperCase(int c) => (uint)c < 0x10000 ? CaseMap.Up1((char)c) : Rune.IsValid(c) ? Rune.ToUpperInvariant(new Rune(c)).Value : c;
+            public static int toLowerCase(int c) => (uint)c < 0x10000 ? CaseMap.Low1((char)c) : Rune.IsValid(c) ? Rune.ToLowerInvariant(new Rune(c)).Value : c;
             public static string toString(char c) => c.ToString();
             public static string toString(int cp) => char.ConvertFromUtf32(cp);
             public static string toString(object o) => Str(Nn(o));
@@ -657,8 +672,10 @@ namespace J2Net
                 Array.Copy(a, sp, b, dp, n);
             }
             public static int identityHashCode(object? o) => o is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
-            public static string lineSeparator() => "\n";
-            public static string? getProperty(string k) => k switch { "line.separator" => "\n", "java.version" => "25", "file.separator" => "/", _ => null };
+            /// "\r\n" on Windows, else "\n", as on the JVM; J2NET_LINE_SEPARATOR=lf or crlf overrides it (like -Dline.separator)
+            public static string lineSeparator() => NL;
+            internal static readonly string NL = Environment.GetEnvironmentVariable("J2NET_LINE_SEPARATOR")?.ToLowerInvariant() switch { "lf" => "\n", "crlf" => "\r\n", _ => Environment.NewLine };
+            public static string? getProperty(string k) => k switch { "line.separator" => NL, "java.version" => "25", "file.separator" => "/", _ => null };
             public static string? getProperty(string k, string d) => getProperty(k) ?? d;
             public static string? getenv(string k) => null;
             public static java.util.Map getenv() => java.util.Map.of();   // no environment (consistent with getenv(String) == null)
@@ -690,15 +707,15 @@ namespace J2Net
             [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static long ldiv(long a, long b) => b == 0 ? DivZero() : b == -1 ? unchecked(-a) : a / b;
             [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static long lrem(long a, long b) => b == 0 ? DivZero() : b == -1 ? 0 : a % b;
             static int DivZero() => throw new java.lang.ArithmeticException("/ by zero");
-            public static int lcmp(long a, long b) => a < b ? -1 : a > b ? 1 : 0;
-            public static int fcmpl(float a, float b) => float.IsNaN(a) || float.IsNaN(b) ? -1 : a < b ? -1 : a > b ? 1 : 0;
-            public static int fcmpg(float a, float b) => float.IsNaN(a) || float.IsNaN(b) ? 1 : a < b ? -1 : a > b ? 1 : 0;
-            public static int dcmpl(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? -1 : a < b ? -1 : a > b ? 1 : 0;
-            public static int dcmpg(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? 1 : a < b ? -1 : a > b ? 1 : 0;
-            public static int d2i(double d) => double.IsNaN(d) ? 0 : d >= int.MaxValue ? int.MaxValue : d <= int.MinValue ? int.MinValue : (int)d;
-            public static long d2l(double d) => double.IsNaN(d) ? 0 : d >= long.MaxValue ? long.MaxValue : d <= long.MinValue ? long.MinValue : (long)d;
-            public static int f2i(float f) => d2i(f);
-            public static long f2l(float f) => d2l(f);
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int lcmp(long a, long b) => a < b ? -1 : a > b ? 1 : 0;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int fcmpl(float a, float b) => float.IsNaN(a) || float.IsNaN(b) ? -1 : a < b ? -1 : a > b ? 1 : 0;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int fcmpg(float a, float b) => float.IsNaN(a) || float.IsNaN(b) ? 1 : a < b ? -1 : a > b ? 1 : 0;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int dcmpl(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? -1 : a < b ? -1 : a > b ? 1 : 0;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int dcmpg(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? 1 : a < b ? -1 : a > b ? 1 : 0;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int d2i(double d) => Math.Abs(d) < 2147483648.0 ? (int)d : double.IsNaN(d) ? 0 : d > 0 ? int.MaxValue : int.MinValue;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static long d2l(double d) => Math.Abs(d) < 9223372036854775808.0 ? (long)d : double.IsNaN(d) ? 0 : d > 0 ? long.MaxValue : long.MinValue;
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int f2i(float f) => d2i(f);
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static long f2l(float f) => d2l(f);
             public static java.lang.Throwable npe() => new java.lang.NullPointerException();
             public static void monitorEnter(object o) => System.Threading.Monitor.Enter(Nn(o)!);
             public static void monitorExit(object o)
@@ -710,14 +727,36 @@ namespace J2Net
 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
             public static int chkIdx(int len, int i) { if ((uint)i >= (uint)len) ThrowIdx(len, i); return i; }
             static void ThrowIdx(int len, int i) => throw new java.lang.ArrayIndexOutOfBoundsException("Index " + i + " out of bounds for length " + len);
+            // Stack probe of methods that may recurse. .NET's own check costs a call into the runtime each time; its answer is kept: when it
+            // says yes at some depth, 32 KB more (32-bit: 16) are certainly free, so deeper frames down to there compare an address only.
+            // Mono's interpreter keeps locals elsewhere, so only CoreCLR and native AOT take the short way.
+            [ThreadStatic] static nuint _deepest;   // ~(lowest address known to be good); 0 = not asked yet on this thread
+#if NET8_0_OR_GREATER
+            static readonly bool _coreClr = Type.GetType("Mono.RuntimeStructs") is null && !System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription.Contains("Mono") && !OperatingSystem.IsBrowser() && !OperatingSystem.IsWasi() && !OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS() && !OperatingSystem.IsTvOS();
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining), System.Runtime.CompilerServices.SkipLocalsInit]
+            public static unsafe void probe() { byte b; if (~(nuint)(&b) > _deepest) AskStack((nuint)(&b)); }
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            static void AskStack(nuint at)
+            {
+                System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();   // at least 128 KB left (32-bit: 64)
+                if (_coreClr) _deepest = ~(at - (nuint)(IntPtr.Size == 8 ? 32768 : 16384));
+            }
+#else
+            public static void probe() => System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+#endif
             /// aastore: bounds check + Java ArrayStoreException message (class of the stored value)
-            public static void aastore(object?[] a, int i, object? v)
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static void aastore(object?[] a, int i, object? v)
             {
                 chkIdx(a.Length, i);
+                if (a.GetType() == typeof(object[])) a[i] = v; else aastoreTyped(a, i, v);
+            }
+            static void aastoreTyped(object?[] a, int i, object? v)
+            {
                 try { a[i] = v; }
                 catch (ArrayTypeMismatchException) { throw new java.lang.ArrayStoreException(JClass.getName(v!.GetType())); }
             }
-            public static int chkSize(int n) => n >= 0 ? n : throw new java.lang.NegativeArraySizeException(n.ToString(CultureInfo.InvariantCulture));
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] public static int chkSize(int n) => n >= 0 ? n : NegSize(n);
+            static int NegSize(int n) => throw new java.lang.NegativeArraySizeException(n.ToString(CultureInfo.InvariantCulture));
             /// multianewarray: Java arrays of arrays are .NET jagged arrays; dims beyond the given counts stay null
             public static object multiNew(Type arrayType, int[] dims)
             {

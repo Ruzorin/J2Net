@@ -45,7 +45,9 @@ JDK is correct.
 
 ## What does not work
 
-- **Sockets** (`java.net.Socket`, `HttpClient`, NIO networking): the native part is missing.
+- **Networking is IPv4 on Linux only.** `Socket`, `ServerSocket`, `DatagramSocket`, NIO channels and selectors, asynchronous channels,
+  `HttpURLConnection`, `HttpClient` and TLS 1.3 were tested over loopback, alone and against a JVM in both directions
+  (`tests/fulljdk/net/run.sh`). IPv6, Unix domain sockets and other systems are missing. Multicast and real networks are untested.
 - **AWT, Swing, JNI**, and anything else that needs a native library of the JDK.
 - **Deserializing objects that contain boxed values** (`Integer`, `Long`, ...).
 - **Native AOT** is a feasibility result, not a supported path yet: see below.

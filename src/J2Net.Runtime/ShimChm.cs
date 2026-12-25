@@ -83,8 +83,8 @@ namespace java.util.concurrent
             {
                 switch (src[i])
                 {
-                    case Cell c: MoveChain(c, dst, i, n); break;
                     case Grove g: MoveGrove(g, dst, i, n); break;
+                    case Cell c: MoveChain(c, dst, i, n); break;
                 }
                 src[i] = relay;
             }
@@ -141,7 +141,7 @@ namespace java.util.concurrent
         void ToTree(object?[] s, int i)
         {
             if (s.Length < TreeMinTable) { Presize(s.Length << 1); return; }
-            if (s[i] is Cell head) s[i] = Grove.Plant(Chain(Run(head)));
+            if (s[i] is Cell head and not Grove) s[i] = Grove.Plant(Chain(Run(head)));
         }
 
         // ============================================================ core operations (caller holds _gate)
@@ -394,8 +394,8 @@ namespace java.util.concurrent
                         switch (f.T[f.Pos])
                         {
                             case Relay r: _frames.Push(new Frame(r.Next, f.Pos, f.T.Length)); continue;
-                            case Cell c: f.Pos += f.Step; return _at = c;
                             case Grove g when g.Head is not null: f.Pos += f.Step; return _at = g.Head;
+                            case Cell c and not Grove: f.Pos += f.Step; return _at = c;
                             default: f.Pos += f.Step; continue;
                         }
                     }
@@ -443,8 +443,8 @@ namespace java.util.concurrent
         public KeySetView keySet(object? mappedValue) => new(this, Rt.Nn(mappedValue));
         public override Collection values() => _vals ??= new ValueView(this);
         public override Set entrySet() => _entries ??= new EntryView(this);
-        public Enumeration keys() => new(new Cursor(this, 0));
-        public Enumeration elements() => new(new Cursor(this, 1));
+        public Enumeration keys() => new IteratorEnumeration(new Cursor(this, 0));
+        public Enumeration elements() => new IteratorEnumeration(new Cursor(this, 1));
 
         sealed class ValueView(ConcurrentHashMap m) : AbstractCollection
         {
@@ -506,8 +506,14 @@ namespace java.util.concurrent
 
 namespace java.util
 {
+    public interface Enumeration
+    {
+        bool hasMoreElements(); object? nextElement();
+        Iterator asIterator() => new Iter(this);
+        private sealed class Iter(Enumeration e) : Iterator { public bool hasNext() => e.hasMoreElements(); public object? next() => e.nextElement(); }
+    }
     /// java.util.Enumeration over an Iterator
-    public sealed class Enumeration(Iterator it)
+    sealed class IteratorEnumeration(Iterator it) : Enumeration
     {
         public bool hasMoreElements() => it.hasNext();
         public object? nextElement() => it.next();

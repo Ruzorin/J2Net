@@ -1,0 +1,5 @@
+proxy: java.lang.UnsupportedOperationException: java.lang.reflect.Proxy (AotLimits$Greeter) needs code generation at run time, which this application does not have (native AOT). See docs/AOT.md of J2Net.
+super handle: java.lang.UnsupportedOperationException: a method handle for super.name() needs code generation at run time, which this application does not have (native AOT). See docs/AOT.md of J2Net.
+derived
+missing class: java.lang.ClassNotFoundException: no.such.Plugin
+[a, b]

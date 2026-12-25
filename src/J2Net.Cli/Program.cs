@@ -217,7 +217,8 @@ static class Program
         Libs.Prefix = ""; Libs.KeepImages = true; Libs.LoadAll();
         foreach (var m in (o.Modules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)) try { Libs.LoadModule(m); } catch (ArgumentException e) { throw new UsageException(e.Message); }
         Directory.CreateDirectory(dir);
-        foreach (var f in Directory.GetFiles(dir, "*.dll")) File.Delete(f);
+        // dlls of an earlier build here (each has its problems file); other files in the folder are not ours
+        foreach (var f in Directory.GetFiles(dir, "*.dll")) if (File.Exists(Path.ChangeExtension(f, ".problems.txt"))) File.Delete(f);
         foreach (var (name, jar, image, meta, problems) in Libs.Images())
         {
             File.WriteAllBytes(Path.Combine(dir, name + ".dll"), J2Net.Retarget.Rewrite(image, refDir, new Dictionary<string, byte[]> { [MetaStore.ResourceName] = meta }));

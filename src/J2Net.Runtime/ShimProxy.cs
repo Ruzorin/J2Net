@@ -1,4 +1,4 @@
-// java.lang.reflect.Proxy: the proxy class is generated with Reflection.Emit (needs a JIT; not available under native AOT).
+// java.lang.reflect.Proxy: the proxy class is generated with Reflection.Emit (needs a JIT; under native AOT it throws UnsupportedOperationException).
 using System.Reflection;
 using System.Reflection.Emit;
 using J2Net;
@@ -37,6 +37,7 @@ namespace java.lang.reflect
         public static Type getProxyClass(object? loader, Type[] itfs)
         {
             foreach (var i in itfs) if (!i.IsInterface) throw new java.lang.IllegalArgumentException(Rt.JClass.getName(i) + " is not an interface");
+            if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported) throw new java.lang.UnsupportedOperationException("java.lang.reflect.Proxy (" + string.Join(", ", itfs.Select(i => Rt.JClass.getName(i))) + ") needs code generation at run time, which this application does not have (native AOT). See docs/AOT.md of J2Net.");
             var key = string.Join("|", itfs.Select(i => i.AssemblyQualifiedName + "#" + i.Assembly.GetHashCode()));
             lock (Cache)
             {

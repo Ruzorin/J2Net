@@ -459,6 +459,9 @@ namespace java.io
     /// System.out / System.err
     public sealed class PrintStream(TextWriter w)
     {
+        public PrintStream(OutputStream o) : this(o, false) { }
+        public PrintStream(OutputStream o, bool autoFlush) : this(new StreamWriter(new NetStream(null, o), new System.Text.UTF8Encoding(false), 1024) { AutoFlush = true }) { }
+        public PrintStream(OutputStream o, bool autoFlush, java.nio.charset.Charset cs) : this(new StreamWriter(new NetStream(null, o), cs.E, 1024) { AutoFlush = true }) { }
         public void print(string? s) => w.Write(s ?? "null");
         public void print(object? o) => w.Write(Rt.Str(o));
         public void print(int i) => w.Write(Rt.Str(i));
@@ -468,16 +471,18 @@ namespace java.io
         public void print(double d) => w.Write(Rt.JDouble.toString(d));
         public void print(float f) => w.Write(Rt.JFloat.toString(f));
         public void print(char[] c) => w.Write(c);
-        public void println(string? s) => w.Write((s ?? "null") + "\n");
-        public void println(object? o) => w.Write(Rt.Str(o) + "\n");
-        public void println(int i) => w.Write(Rt.Str(i) + "\n");
-        public void println(long l) => w.Write(Rt.Str(l) + "\n");
-        public void println(char c) => w.Write(c + "\n");
-        public void println(bool b) => w.Write((b ? "true" : "false") + "\n");
-        public void println(double d) => w.Write(Rt.JDouble.toString(d) + "\n");
-        public void println(float f) => w.Write(Rt.JFloat.toString(f) + "\n");
-        public void println(char[] c) => w.Write(new string(c) + "\n");
-        public void println() => w.Write("\n");
+        public void println(string? s) => w.Write((s ?? "null") + Rt.JSystem.NL);
+        public void println(object? o) => w.Write(Rt.Str(o) + Rt.JSystem.NL);
+        public void println(int i) => w.Write(Rt.Str(i) + Rt.JSystem.NL);
+        public void println(long l) => w.Write(Rt.Str(l) + Rt.JSystem.NL);
+        public void println(char c) => w.Write(c + Rt.JSystem.NL);
+        public void println(bool b) => w.Write((b ? "true" : "false") + Rt.JSystem.NL);
+        public void println(double d) => w.Write(Rt.JDouble.toString(d) + Rt.JSystem.NL);
+        public void println(float f) => w.Write(Rt.JFloat.toString(f) + Rt.JSystem.NL);
+        public void println(char[] c) => w.Write(new string(c) + Rt.JSystem.NL);
+        public void println() => w.Write(Rt.JSystem.NL);
+        public PrintStream printf(java.util.Locale? l, string fmt, object?[] args) { w.Write(Rt.JFormat.Format(l, fmt, args)); return this; }
+        public PrintStream format(java.util.Locale? l, string fmt, object?[] args) => printf(l, fmt, args);
         public PrintStream printf(string fmt, object?[] args) { w.Write(Rt.JFormat.Format(fmt, args)); return this; }
         public PrintStream format(string fmt, object?[] args) => printf(fmt, args);
         public void flush() => w.Flush();
@@ -510,6 +515,7 @@ namespace J2Net
         public static bool Eq(object? a, object? b)
         {
             if (ReferenceEquals(a, b)) return true;
+            if (a is int ia) return b is int ib && ia == ib;
             if (a is null) return false;
             if (b is null) return a.Equals(null);   // an overridden equals may accept null (org.json JSONObject.NULL)
             switch (a)
@@ -604,8 +610,14 @@ namespace J2Net
             {
                 var a = new System.Diagnostics.StackTrace(x, false).GetFrames(); var b = (here?.GetFrames() ?? System.Array.Empty<System.Diagnostics.StackFrame>()).AsEnumerable();
                 if (a.Length > 0) { var last = a[^1].GetMethod(); b = b.SkipWhile(f => f.GetMethod() != last).Skip(1); }
+#if NET8_0_OR_GREATER
                 return new System.Diagnostics.StackTrace(a.Concat(b));
+#else
+                return new System.Diagnostics.StackTrace(x, false);   // no way to join two traces there: the callers of the handler are missing
+#endif
             }
+            /// what J will return for this exception (exception filters: type test only)
+            public static java.lang.Throwable Peek(object e) => e as java.lang.Throwable ?? J0(e);
             static java.lang.Throwable J0(object e) => e switch
             {
                 java.lang.Throwable t => t,

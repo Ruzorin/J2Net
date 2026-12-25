@@ -212,6 +212,35 @@ namespace java.util
         public static string toString(short[]? a) => Join(a, x => Rt.Str(x));
         public static string toString(object?[]? a) => Join(a, Rt.Str);
         public static string deepToString(object?[]? a) => Join(a, x => x switch { object?[] o => deepToString(o), int[] i => toString(i), long[] l => toString(l), double[] d => toString(d), char[] c => toString(c), bool[] b => toString(b), _ => Rt.Str(x) });
+        public static int hashCode(sbyte[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + x); return h; }
+        public static int hashCode(short[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + x); return h; }
+        public static int hashCode(char[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + x); return h; }
+        public static int hashCode(bool[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + Rt.H(x)); return h; }
+        public static int hashCode(double[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + Rt.H(x)); return h; }
+        public static int hashCode(float[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + Rt.H(x)); return h; }
+        public static int deepHashCode(object?[]? a)
+        {
+            if (a is null) return 0; int h = 1;
+            foreach (var x in a) h = unchecked(31 * h + (x is Array ? DeepOne(x) : Rt.Hash(x)));
+            return h;
+        }
+        static int DeepOne(object x) => x switch
+        {
+            object?[] o => deepHashCode(o), int[] v => hashCode(v), long[] v => hashCode(v), sbyte[] v => hashCode(v), short[] v => hashCode(v), char[] v => hashCode(v),
+            bool[] v => hashCode(v), double[] v => hashCode(v), float[] v => hashCode(v), _ => Rt.Hash(x),
+        };
+        public static bool deepEquals(object?[]? a, object?[]? b)
+        {
+            if (ReferenceEquals(a, b)) return true; if (a is null || b is null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                object? x = a[i], y = b[i]; if (ReferenceEquals(x, y)) continue; if (x is null || y is null) return false;
+                if (x is object?[] p && y is object?[] q) { if (!deepEquals(p, q)) return false; }
+                else if (x is Array u && y is Array w && u.GetType() == w.GetType()) { if (u.Length != w.Length) return false; for (int k = 0; k < u.Length; k++) if (!Rt.Eq(u.GetValue(k), w.GetValue(k))) return false; }
+                else if (!Rt.Eq(x, y)) return false;
+            }
+            return true;
+        }
         public static int hashCode(int[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + x); return h; }
         public static int hashCode(long[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + Rt.Hash(x)); return h; }
         public static int hashCode(object?[]? a) { if (a is null) return 0; int h = 1; foreach (var x in a) h = unchecked(31 * h + Rt.Hash(x)); return h; }
@@ -250,15 +279,46 @@ namespace java.util
         public static void sort(double[] a) => Array.Sort(a, Comparer<double>.Create(Rt.JDouble.compare));
         public static void sort(float[] a) => Array.Sort(a, Comparer<float>.Create(Rt.JFloat.compare));
         public static void sort(object?[] a) => sort(a, null);
-        /// stable (TimSort is stable; .NET Array.Sort is not)
-        public static void sort(object?[] a, Comparator? c)
+        public static void sort(object?[] a, Comparator? c) => StableSort(a, 0, a.Length, c);
+        public static void sort(object?[] a, int from, int to, Comparator? c) { Rt.FromToIndex(from, to, a.Length); StableSort(a, from, to, c); }
+
+        interface Order { int Of(object? x, object? y); }
+        readonly struct Natural : Order { public int Of(object? x, object? y) => Rt.Cmp(x, y); }
+        readonly struct Given(Comparator c) : Order { public int Of(object? x, object? y) => c.compare(x, y); }
+        /// stable, as Java promises (.NET's Array.Sort is not): insertion sort for short runs, then merging. Input that is already
+        /// in order costs n - 1 comparisons.
+        static void StableSort(object?[] a, int from, int to, Comparator? c) { if (to - from < 2) return; if (c is null) Merge(a, from, to - from, default(Natural)); else Merge(a, from, to - from, new Given(c)); }
+        static void Merge<O>(object?[] a, int from, int n, O o) where O : struct, Order
         {
-            var idx = new int[a.Length]; for (int i = 0; i < idx.Length; i++) idx[i] = i;
-            var copy = (object?[])a.Clone();
-            Array.Sort(idx, (x, y) => { int r = c is null ? Rt.Cmp(copy[x], copy[y]) : c.compare(copy[x], copy[y]); return r != 0 ? r : x.CompareTo(y); });
-            for (int i = 0; i < idx.Length; i++) a[i] = copy[idx[i]];
+            const int Run = 6;
+            int sorted = 1; while (sorted < n && o.Of(a[from + sorted - 1], a[from + sorted]) <= 0) sorted++;
+            if (sorted == n) return;
+            var src = new object?[n]; Array.Copy(a, from, src, 0, n);
+            for (int b = 0; b < n; b += Run)
+                for (int i = Math.Max(b + 1, sorted), e = Math.Min(b + Run, n); i < e; i++)
+                {
+                    var x = src[i]; int j = i;
+                    while (j > b && o.Of(src[j - 1], x) > 0) { src[j] = src[j - 1]; j--; }
+                    if (j != i) src[j] = x;
+                }
+            var dst = new object?[n];
+            for (long w = Run; w < n; w *= 2)
+            {
+                for (long b = 0; b < n; b += 2 * w)
+                {
+                    int l = (int)b, m = (int)Math.Min(b + w, n), e = (int)Math.Min(b + 2 * w, n), r = m, k = l;
+                    if (m == e || o.Of(src[m - 1], src[m]) <= 0) { Array.Copy(src, l, dst, l, e - l); continue; }
+                    object? x = src[l], y = src[r];
+                    while (true)
+                    {
+                        if (o.Of(x, y) <= 0) { dst[k++] = x; if (++l == m) { Array.Copy(src, r, dst, k, e - r); break; } x = src[l]; }
+                        else { dst[k++] = y; if (++r == e) { Array.Copy(src, l, dst, k, m - l); break; } y = src[r]; }
+                    }
+                }
+                (src, dst) = (dst, src);
+            }
+            Array.Copy(src, 0, a, from, n);
         }
-        public static void sort(object?[] a, int from, int to, Comparator? c) { var part = a[from..to]; sort(part, c); Array.Copy(part, 0, a, from, part.Length); }
         public static int binarySearch(int[] a, int key) { int lo = 0, hi = a.Length - 1; while (lo <= hi) { int mid = (lo + hi) >>> 1; if (a[mid] < key) lo = mid + 1; else if (a[mid] > key) hi = mid - 1; else return mid; } return -(lo + 1); }
         public static int binarySearch(object?[] a, object? key) { int lo = 0, hi = a.Length - 1; while (lo <= hi) { int mid = (lo + hi) >>> 1; int r = Rt.Cmp(a[mid], key); if (r < 0) lo = mid + 1; else if (r > 0) hi = mid - 1; else return mid; } return -(lo + 1); }
         public static java.util.stream.Stream stream(object?[] a) => new(a);
@@ -344,6 +404,40 @@ namespace java.util
         public StringJoiner add(object? s) { if (_sb is null) _sb = new System.Text.StringBuilder(); else _sb.Append(_sep); _sb.Append(Rt.Str(s)); return this; }
         public int length() => _sb is null ? _empty.Length : _pre.Length + _sb.Length + _suf.Length;
         public override string ToString() => _sb is null ? _empty : _pre + _sb + _suf;
+    }
+
+    /// java.util.StringTokenizer, written from its API documentation
+    public class StringTokenizer : Enumeration
+    {
+        readonly string _s; string? _delim; readonly bool _ret; int _p;
+        public StringTokenizer(string str) : this(str, " \t\n\r\f", false) { }
+        public StringTokenizer(string str, string delim) : this(str, delim, false) { }
+        public StringTokenizer(string str, string delim, bool returnDelims) { _s = (string)Rt.Nn(str)!; _delim = delim; _ret = returnDelims; }
+        /// length of the delimiter character at p (2 for a pair of surrogates), 0 = none
+        int DelimAt(int p)
+        {
+            var d = (string)Rt.Nn(_delim)!; char c = _s[p];
+            if (!char.IsSurrogate(c)) return d.Contains(c) ? 1 : 0;
+            if (char.IsHighSurrogate(c) && p + 1 < _s.Length && char.IsLowSurrogate(_s[p + 1])) return d.Contains(_s.Substring(p, 2), StringComparison.Ordinal) ? 2 : 0;
+            for (int i = 0; i < d.Length; i++) if (d[i] == c && !(char.IsHighSurrogate(c) && i + 1 < d.Length && char.IsLowSurrogate(d[i + 1])) && !(char.IsLowSurrogate(c) && i > 0 && char.IsHighSurrogate(d[i - 1]))) return 1;
+            return 0;
+        }
+        int Skip(int p) { if (!_ret) while (p < _s.Length && DelimAt(p) is > 0 and var n) p += n; return p; }
+        int TokenEnd(int p)
+        {
+            int b = p; while (p < _s.Length && DelimAt(p) == 0) p += char.IsHighSurrogate(_s[p]) && p + 1 < _s.Length && char.IsLowSurrogate(_s[p + 1]) ? 2 : 1;
+            return _ret && p == b && p < _s.Length ? p + DelimAt(p) : p;
+        }
+        public virtual bool hasMoreTokens() { Rt.Nn(_delim); return Skip(_p) < _s.Length; }
+        public virtual string nextToken()
+        {
+            Rt.Nn(_delim); int b = _p = Skip(_p); if (b >= _s.Length) throw new NoSuchElementException();
+            _p = TokenEnd(b); return _s.Substring(b, _p - b);
+        }
+        public virtual string nextToken(string delim) { _delim = delim; return nextToken(); }
+        public virtual bool hasMoreElements() => hasMoreTokens();
+        public virtual object? nextElement() => nextToken();
+        public virtual int countTokens() { Rt.Nn(_delim); int n = 0; for (int p = Skip(_p); p < _s.Length; p = Skip(TokenEnd(p))) n++; return n; }
     }
 
     /// java.util.Random (clean-room, SPEC.md section 5). The 48-bit linear congruential generator and the derived
@@ -727,21 +821,67 @@ namespace java.util
 {
     /// java.util.Locale: identity only. NOTE: formatting is always Locale.ROOT style ('.' decimal, ',' grouping, invariant case
     /// mapping) whatever locale is passed; the JVM formats e.g. Locale.GERMANY with ',' decimals.
-    public sealed class Locale
+    public sealed class Locale : java.io.Serializable
     {
-        readonly string _lang, _country;
+        readonly string _lang, _country, _script, _variant; internal Rt.NumSymbols? Symbols;
         public Locale(string lang) : this(lang, "") { }
-        public Locale(string lang, string country) { _lang = lang.ToLowerInvariant(); _country = country.ToUpperInvariant(); }
-        public static readonly Locale ROOT = new(""), ENGLISH = new("en"), US = new("en", "US"), UK = new("en", "GB"), GERMAN = new("de"), GERMANY = new("de", "DE"), FRENCH = new("fr"), FRANCE = new("fr", "FR");
-        public static Locale getDefault() => US;
+        public Locale(string lang, string country) : this(lang, country, "") { }
+        public Locale(string lang, string country, string variant) : this(lang, "", country, variant) { }
+        Locale(string lang, string script, string country, string variant)
+        {
+            Rt.Nn(lang); Rt.Nn(country); Rt.Nn(variant); lang = lang.ToLowerInvariant();
+            _lang = lang switch { "iw" => "he", "ji" => "yi", "in" => "id", _ => lang }; _country = country.ToUpperInvariant(); _variant = variant;
+            _script = script.Length == 4 ? char.ToUpperInvariant(script[0]) + script[1..].ToLowerInvariant() : "";
+        }
+        public static readonly Locale ROOT = new(""), ENGLISH = new("en"), US = new("en", "US"), UK = new("en", "GB"), GERMAN = new("de"), GERMANY = new("de", "DE"), FRENCH = new("fr"), FRANCE = new("fr", "FR"),
+            ITALIAN = new("it"), ITALY = new("it", "IT"), JAPANESE = new("ja"), JAPAN = new("ja", "JP"), KOREAN = new("ko"), KOREA = new("ko", "KR"), CHINESE = new("zh"), CHINA = new("zh", "CN"), TAIWAN = new("zh", "TW"),
+            CANADA = new("en", "CA"), CANADA_FRENCH = new("fr", "CA"), SIMPLIFIED_CHINESE = CHINA, TRADITIONAL_CHINESE = TAIWAN, PRC = CHINA;
+
+        public sealed class Category : java.lang.Enum
+        {
+            Category(string n, int o) : base(n, o) { }
+            public static readonly Category DISPLAY = new("DISPLAY", 0), FORMAT = new("FORMAT", 1);
+            public static Category[] values() => new[] { DISPLAY, FORMAT };
+        }
+        /// The JVM takes the default from the computer (or -Duser.language); here it is the application's current culture, or
+        /// J2NET_LOCALE (a language tag). Read once; Locale.setDefault changes it.
+        static Locale _base = null!, _display = null!, _format = null!;   // setDefault(category, x) leaves getDefault() alone
+        static Locale()
+        {
+            if (Environment.GetEnvironmentVariable("J2NET_LOCALE") is { Length: > 0 } tag) { _base = _display = _format = forLanguageTag(tag); return; }
+            _format = From(System.Globalization.CultureInfo.CurrentCulture); _base = _display = From(System.Globalization.CultureInfo.CurrentUICulture);
+        }
+        static Locale From(System.Globalization.CultureInfo c) => c.Name.Length == 0 ? US : forLanguageTag(c.Name);
+        internal static Locale Format => _format;
+        public static Locale getDefault() => _base;
+        public static Locale getDefault(Category c) => Rt.Nn(c) == (object)Category.FORMAT ? _format : _display;
+        public static void setDefault(Locale l) { Rt.Nn(l); _base = _display = _format = l; }
+        public static void setDefault(Category c, Locale l) { Rt.Nn(c); Rt.Nn(l); if (c == Category.FORMAT) _format = l; else _display = l; }
         public static Locale of(string lang) => new(lang);
         public static Locale of(string lang, string country) => new(lang, country);
-        public static Locale forLanguageTag(string tag) { var p = tag.Split('-'); return new(p[0], p.Length > 1 ? p[1] : ""); }
+        public static Locale of(string lang, string country, string variant) => new(lang, country, variant);
+        public static Locale forLanguageTag(string tag)
+        {
+            var p = tag.Split('-', '_'); string script = "", country = ""; int i = 1;
+            if (i < p.Length && p[i].Length == 4 && char.IsLetter(p[i][0])) script = p[i++];
+            if (i < p.Length && (p[i].Length == 2 || p[i].Length == 3 && char.IsDigit(p[i][0]))) country = p[i];
+            return new(p[0] == "und" ? "" : p[0], script, country, "");
+        }
         public string getLanguage() => _lang;
         public string getCountry() => _country;
-        public string toLanguageTag() => _lang.Length == 0 ? "und" : _country.Length == 0 ? _lang : _lang + "-" + _country;
-        public override string ToString() => _country.Length == 0 ? _lang : _lang + "_" + _country;
-        public override bool Equals(object? o) => o is Locale l && l._lang == _lang && l._country == _country;
+        public string getScript() => _script;
+        public string getVariant() => _variant;
+        public string toLanguageTag() => (_lang.Length == 0 ? "und" : _lang) + (_script.Length == 0 ? "" : "-" + _script) + (_country.Length == 0 ? "" : "-" + _country) + (_variant.Length == 0 ? "" : "-" + _variant);
+        public override string ToString()
+        {
+            if (_lang.Length == 0 && _country.Length == 0) return "";
+            var s = _lang; bool more = _variant.Length > 0 || _script.Length > 0;
+            if (_country.Length > 0 || more) s += "_" + _country;
+            if (_variant.Length > 0) s += "_" + _variant;
+            if (_script.Length > 0) s += (_variant.Length > 0 ? "_#" : "_#") + _script;
+            return s;
+        }
+        public override bool Equals(object? o) => o is Locale l && l._lang == _lang && l._country == _country && l._script == _script && l._variant == _variant;
         public override int GetHashCode() => Rt.Hash(ToString());
     }
 }

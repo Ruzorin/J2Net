@@ -3,6 +3,34 @@
 Versions follow [Semantic Versioning](https://semver.org). While the version is 0.x, a minor version may change the API or
 the format of translated assemblies: translate your jars again after an update (the MSBuild integration does it by itself).
 
+## 0.2.0
+
+Translate your jars again after the update, as after every minor version.
+
+- **Faster, third step**: the check against stack overflow in methods that may recurse no longer calls into the .NET runtime each time (it was
+  more than half of the time in several tasks); sorting objects, parsing numbers, `Matcher.matches`, `EnumMap`, string hashes and
+  `switch` with many labels were rewritten.
+- **Native AOT**: `Proxy`, method handles for overridden `super` methods and translating at run time now fail with a message that names the
+  reason. New page [docs/AOT.md](docs/AOT.md) and a test, `tests/run-aot.sh`.
+- **The runtime compiles for `netstandard2.1`** (Unity). It has not been run in Unity; see [docs/ENGINES.md](docs/ENGINES.md).
+- New in default mode: `StringTokenizer`; `Enumeration` is an interface that Java classes can implement.
+- Benchmark for Windows (`tests/bench/run-bench.ps1`) that waits for a quiet computer; eight more benchmark tasks.
+- **Faster translated code**: `try` regions, pattern `switch`, string concatenation, counting array loops and short-lived plain objects
+  are translated differently; `HashMap`, `TreeMap`, `String.format` and `String.split` were reworked.
+- **Default locale** for `String.format`, `printf`, `toUpperCase` and `toLowerCase`; upper and lower case like Java's (`ß` becomes `SS`).
+- **`TreeMap`/`TreeSet`** are red-black trees with live sub-map, descending and key-set views.
+- **Networking in full JDK mode** (Linux, IPv4): sockets, channels, selectors, HTTP and TLS.
+- **Byte streams in default mode**: `InputStream`, `OutputStream`, the array, buffered and file streams, `Files.newInputStream`,
+  `newOutputStream` and `copy` with streams.
+- **Class files of Java 26 and 27** (versions 70 and 71, without preview features).
+- **Line ends on Windows are CR LF in default mode**, as Java's are: `println`, `%n`, `newLine`, `System.lineSeparator`,
+  `Files.write` with lines. Before, J2Net always wrote LF. `J2NET_LINE_SEPARATOR=lf` keeps the old output.
+- Messages of `FileNotFoundException` carry the Windows reason.
+- New in default mode: `String.getBytes` and `new String` with a charset.
+- **`net8.0` build of the runtime** and a sample that ran in Godot 4.7.2.
+- `j2net build` deletes only its own old dlls in the output folder; before, it deleted every dll there.
+- New tests: TreeFuzz, LocaleCheck, network tests, and a generator of random programs (`tests/progfuzz`).
+
 ## 0.1.2
 
 Update from 0.1.1 if your Java code renames files on Windows.

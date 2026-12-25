@@ -81,6 +81,15 @@ namespace java.lang.invoke
     public class MutableCallSite : CallSite { protected MethodHandle _t; public MutableCallSite(MethodHandle t) { _t = t; } public MutableCallSite(MethodType t) { _t = new(t, _ => throw new java.lang.IllegalStateException("uninitialized call site")); } public override MethodHandle getTarget() => _t; public override void setTarget(MethodHandle t) => _t = t; public static void syncAll(MutableCallSite[] s) { } }
     public class VolatileCallSite : MutableCallSite { public VolatileCallSite(MethodHandle t) : base(t) { } public VolatileCallSite(MethodType t) : base(t) { } }
 
+    public static class ConstantBootstraps
+    {
+        public static object? nullConstant(MethodHandles.Lookup l, string n, Type t) => null;
+        public static VarHandle fieldVarHandle(MethodHandles.Lookup l, string n, Type t, Type owner, Type field) => l.findVarHandle(owner, n, field);
+        public static VarHandle staticFieldVarHandle(MethodHandles.Lookup l, string n, Type t, Type owner, Type field) => l.findStaticVarHandle(owner, n, field);
+        public static VarHandle arrayVarHandle(MethodHandles.Lookup l, string n, Type t, Type arr) => VarHandle.OfArray(arr);
+        public static java.lang.Enum enumConstant(MethodHandles.Lookup l, string n, Type t) => java.lang.Enum.valueOf(t, n);
+        public static object? invoke(MethodHandles.Lookup l, string n, Type? t, MethodHandle h, object?[] args) => h.Call(args);
+    }
     public static class MethodHandles
     {
         public static Lookup lookup() => new(typeof(object));
@@ -246,12 +255,12 @@ namespace java.lang.invoke
                 {
                     case Get: return r; case GetVolatile: { var v = r; Interlocked.MemoryBarrier(); return v; }
                     case Set: r = (T)a[k]!; return null; case SetVolatile: r = (T)a[k]!; Interlocked.MemoryBarrier(); return null;
-                    case Cas: { var e = (T)a[k]!; return EqualityComparer<T>.Default.Equals(Interlocked.CompareExchange(ref r, (T)a[k + 1]!, e), e); }
-                    case Cae: return Interlocked.CompareExchange(ref r, (T)a[k + 1]!, (T)a[k]!);
-                    case Gas: return Interlocked.Exchange(ref r, (T)a[k]!);
+                    case Cas: { var e = (T)a[k]!; return EqualityComparer<T>.Default.Equals(Atomic.Cas(ref r, (T)a[k + 1]!, e), e); }
+                    case Cae: return Atomic.Cas(ref r, (T)a[k + 1]!, (T)a[k]!);
+                    case Gas: return Atomic.Swap(ref r, (T)a[k]!);
                 }
                 var x = (T)a[k]!; var f = op switch { Gaa => add, Gor => or, Gand => and, _ => xor };
-                while (true) { var o = r; if (EqualityComparer<T>.Default.Equals(Interlocked.CompareExchange(ref r, f(o, x), o), o)) return o; }
+                while (true) { var o = r; if (EqualityComparer<T>.Default.Equals(Atomic.Cas(ref r, f(o, x), o), o)) return o; }
             }
             internal override object? Op(int op, object?[] a)
             {
@@ -377,6 +386,8 @@ namespace J2Net
             }
             static Func<object, object?[], object?> NonVirtual(MethodInfo m)
             {
+                if (!RuntimeFeature.IsDynamicCodeSupported)   // only where nothing overrides the method for this object
+                    return (o, a) => o.GetType() == m.DeclaringType ? m.Invoke(o, a) : throw new java.lang.UnsupportedOperationException("a method handle for super." + m.Name + "() needs code generation at run time, which this application does not have (native AOT). See docs/AOT.md of J2Net.");
                 var ps = m.GetParameters();
                 var dm = new DynamicMethod("nv", typeof(object), new[] { typeof(object), typeof(object[]) }, typeof(Rt).Module, true); var il = dm.GetILGenerator();
                 il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Castclass, m.DeclaringType!);

@@ -28,7 +28,7 @@ rm -rf "$O/classes/java"
 rm -f "$O/conformance.jar"; (cd "$O/classes" && ${JB}jar --create --file "$O/conformance.jar" .)
 set +e
 
-ALL="OpsCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz AnnCheck FuncCheck FileOpsCheck"
+ALL="OpsCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LineCheck@crlf LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE"
 LIBJARS=$(ls "$D"/libs/*.jar 2>/dev/null | tr '\n' "$SEP" | sed "s/$SEP\$//")
 if [ -n "$LIBJARS" ]; then
   if ${JB}javac --release 25 -g -cp "$LIBJARS" -d "$O/libclasses" $(find "$C/src_libs" -name '*.java') 2>"$O/libjavac.log"; then
@@ -38,18 +38,22 @@ if [ -n "$LIBJARS" ]; then
 fi
 CLS=${*:-$ALL}
 
+# the computer's settings for formats and display count separately, so all three are set
+jloc() { for k in '' .format .display; do echo "-Duser.language$k=$1 -Duser.country$k=$2"; done; }
 pass=0; fail=0
-for c in $CLS; do
+for t in $CLS; do
+  c=${t%@*}; loc=en-US; nl=lf; case $t in *@crlf) nl=crlf;; *@*) loc=${t#*@};; esac   # Class@tr-TR: with that default locale; @crlf: Windows line ends
+  sep=$'\n'; [ $nl = crlf ] && sep=$'\r\n'
   jar=$O/conformance.jar; jcp=$jar; extra=()
   case $c in GsonCheck|FastutilCheck) jar=$O/libtests.jar; jcp=$jar$SEP$LIBJARS; extra=(--lib "$LIBJARS" --cache "$O/libcache");; esac
-  ${JB}java -Duser.language=en -Duser.country=US -Dline.separator=$'\n' -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$jcp" j2net.conformance.$c >"$O/$c.jvm.txt" 2>"$O/$c.jvm.err"
+  ${JB}java $(jloc ${loc%-*} ${loc#*-}) -Dline.separator="$sep" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$jcp" j2net.conformance.$c >"$O/$c.jvm.txt" 2>"$O/$c.jvm.err"
   jrc=$?
-  J2NET_LIBLOG=0 $J2NET run "$jar" --main j2net.conformance.$c "${extra[@]}" >"$O/$c.net.txt" 2>"$O/$c.net.err"
+  J2NET_LOCALE=$loc J2NET_LINE_SEPARATOR=$nl J2NET_LIBLOG=0 $J2NET run "$jar" --main j2net.conformance.$c "${extra[@]}" >"$O/$c.net.txt" 2>"$O/$c.net.err"
   nrc=$?
   if [ $jrc -eq 0 ] && [ $nrc -eq 0 ] && cmp -s "$O/$c.jvm.txt" "$O/$c.net.txt"; then
-    printf 'SAME  %-14s %5d lines  md5 %s\n' "$c" "$(wc -l <"$O/$c.jvm.txt")" "$(md5sum <"$O/$c.jvm.txt" | cut -c1-8)"; pass=$((pass+1))
+    printf 'SAME  %-18s %5d lines  md5 %s\n' "$t" "$(wc -l <"$O/$c.jvm.txt")" "$(md5sum <"$O/$c.jvm.txt" | cut -c1-8)"; pass=$((pass+1))
   else
-    printf 'DIFF  %-14s (jvm exit %d, j2net exit %d)\n' "$c" $jrc $nrc; diff "$O/$c.jvm.txt" "$O/$c.net.txt" | head -${DIFFN:-15}; head -5 "$O/$c.net.err"; fail=$((fail+1))
+    printf 'DIFF  %-18s (jvm exit %d, j2net exit %d)\n' "$t" $jrc $nrc; diff "$O/$c.jvm.txt" "$O/$c.net.txt" | head -${DIFFN:-15}; head -5 "$O/$c.net.err"; fail=$((fail+1))
   fi
 done
 echo "conformance: $pass same, $fail different"

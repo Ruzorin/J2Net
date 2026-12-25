@@ -1,29 +1,62 @@
-# Using J2Net output in Godot and Unity: feasibility check
+# J2Net in Godot, Unity and on Android
 
-Status: 21 December 2026. Everything here was run in the build container, offline. Nothing was downloaded, and no
-engine was installed, so the Godot and Unity parts are reasoned from the engines' documented runtime models. The .NET
-results come from real runs.
+State of version 0.2 (24 December 2026).
 
-## Update, 23 December 2026
-
-- **The split is done.** `J2Net.Runtime` holds what translated code needs; `J2Net.Translator` holds the translator.
-- **`ExcCheck` finishes under native AOT** and matches the JVM. The cause was an implicit tail call that turned endless
-  recursion into an endless loop.
-- **A `net8.0` or `netstandard2.1` build of the runtime was not possible here**: the machine has only the .NET 10
-  reference assemblies and no access to nuget.org. It is untried, not known to work or to fail.
-- **Samples** are in [samples](../samples). They have not been opened in an engine.
-
-The rest of this document is the state of 21 December 2026.
-
-## Summary
-
-| Target | Today | What it needs |
+| Target | State | Tested how |
 |---|---|---|
-| Normal .NET 10 project referencing the translated DLL at compile time | **Works** (fixed in this round, see 1) | Nothing. `j2net translate` now writes a DLL that references reference assemblies. |
-| Native AOT (no JIT, no Reflection.Emit at run time) | **Works for most code**: 13 of 14 conformance programs ran byte-identical as a native AOT executable | Root the translated assembly and J2Net.Runtime for the trimmer (two lines in the .csproj). One test, `ExcCheck`, hangs under AOT; this is not investigated yet. |
-| Godot 4 .NET, desktop (CoreCLR) | Expected to work once J2Net.Runtime targets the project's .NET version | Multi-target J2Net.Runtime to `net8.0`, and translate with `--ref` pointing at the net8.0 reference pack. |
-| Godot 4 .NET, iOS (Native AOT) and Android | Expected to work with ahead-of-time translation only | Same as above. The native AOT experiment in this round is the closest available proxy for iOS. |
-| Unity (Mono or IL2CPP) | **Not yet**: J2Net.Runtime is a `net10.0` library, and Unity loads .NET Standard 2.1 / .NET Framework assemblies | Split the runtime shim from the translator, build the shim for `netstandard2.1`, and retarget translated DLLs to `netstandard.dll`. The translated code itself is already portable. Details in 4. |
+| .NET 10 project | works | package test, conformance programs |
+| Native AOT | works, see [AOT.md](AOT.md) | conformance programs as one native executable |
+| Godot 4 .NET, desktop | works on Linux | in the engine, see below |
+| Unity | **should load; never opened in Unity** | the `netstandard2.1` build ran on .NET 10 only, see below |
+| Android (.NET for Android) | **builds of the libraries exist; not run on a device yet** | the same `net8.0` libraries on Linux |
+| iOS, consoles, web | not tested | |
+
+`J2Net.Runtime` builds for `net10.0`, `net8.0` and `netstandard2.1`: `dotnet build -c Release -p:J2NetAllTargets=true src/J2Net.Runtime`
+(the reference packs come from nuget.org). Translate with `--ref <folder of the reference assemblies>` for the same target. The
+`J2Net` NuGet package contains the `net10.0` build only.
+
+## Godot 4.7.2: tested on Linux, 23 December 2026
+
+![A cave made by a Java library, drawn by Godot](images/godot.png)
+
+The sample in [samples/godot](../samples/godot) runs in the official .NET build of Godot 4.7.2 for Linux x64. The Java library
+[Dungeon.java](../samples/java/demo/Dungeon.java) makes a cave, monsters and the shortest path; a Godot node draws them.
+
+- The text report of 20 caves (50,813 bytes) written inside the engine is identical to the JVM's, headless and with a window.
+- The project targets `net8.0` and uses the `net8.0` build of `J2Net.Runtime`. It ran on the .NET 10 runtime, because that was the only one
+  on the test machine. The window was drawn by a software renderer.
+- 21 conformance programs also ran against the `net8.0` build outside Godot, identical to the JVM.
+- **Not tested**: exported games, Windows, macOS, Android, iOS, the `J2Net` NuGet package inside a Godot project.
+
+## Unity: what is proven and what is not
+
+Unity loads assemblies for .NET Standard 2.1. Since 0.2 the runtime compiles for it; before, about 180 places used newer .NET features.
+
+**Checked, without Unity:**
+
+- The runtime compiles for `netstandard2.1` without errors, against the official reference assembly.
+- 24 conformance programs and the cave library, translated with `--ref` for `netstandard2.1`, print the same as the JVM. They ran on the
+  .NET 10 runtime, not on Unity's.
+- C# code written for language version 9 (Unity's) compiles against the runtime and the translated library, uses Java classes and
+  implements a Java interface.
+
+**Cannot be checked without Unity:**
+
+- whether Unity's Mono and IL2CPP load and run the assemblies at all: they use default interface methods, exception filters and calls
+  through function pointers;
+- stripping by IL2CPP (`link.xml` in the sample is a proposal) and build time;
+- number formatting: `Double.toString` relies on .NET's shortest round-trip digits, which Unity's Mono may write differently;
+- speed and garbage collection in a game.
+
+**Known to be missing in this build:** full JDK mode, and the callers of the handler in stack traces. Under IL2CPP the limits of
+[native AOT](AOT.md) apply as well. If you try it, please open an issue with the Unity version and the first error.
+
+## Android
+
+`samples` has no Android project yet. The libraries for it are the `net8.0` build of the runtime and dlls translated with the `net8.0`
+reference assemblies. A test application exists, but it has not run on a device or an emulator.
+
+The rest of this document explains how the references work and is older (21 December 2026).
 
 ## 1. The compile-time reference problem, and the fix
 
@@ -72,18 +105,6 @@ Another fix went in at the same time:
   reads it.
 - **Version.** Translator version `j2n1.1` invalidates older caches.
 
-Two things a consumer needs to know (they belong in the README):
-- **Native AOT and trimming.** Root both assemblies, because the shim discovers enum constants and some members by
-  reflection:
-  ```xml
-  <TrimmerRootAssembly Include="yourlib" /> <TrimmerRootAssembly Include="J2Net.Runtime" />
-  ```
-  Without this, enums fail with `... is not an enum class`.
-- **Reflection metadata.** Java reflection on translated classes (`Class.forName(...).getMethod(...)`) needs the
-  metadata that the translator registers when it loads the assembly itself. A directly referenced DLL does not
-  register it yet. `classes.json` would have to carry the full member table, as the cache's `.json` does. That is a
-  small follow-up; plain calls, lambdas, collections, formatting and exceptions do not need it.
-
 ## 2. Two ways to use J2Net, and why only one of them works on AOT platforms
 
 | Mode | How | Needs at run time |
@@ -94,83 +115,9 @@ Two things a consumer needs to know (they belong in the README):
 Game engines on consoles, iOS and the web compile everything ahead of time (Unity IL2CPP, .NET Native AOT). There,
 **only the second mode is possible.** The translator stays a build tool.
 
-In the run-time shim, one corner still uses Reflection.Emit: `ShimGeneric` builds placeholder types for missing classes
-in generic signatures. It is reached only through Java reflection on generic types of classes that are absent. On AOT
-targets it must be replaced by a non-emitting placeholder; this is a small change.
+What still needs code generation at run time, and so fails under ahead-of-time compilation: see [AOT.md](AOT.md).
 
-## 3. Godot 4 (.NET)
-
-Godot 4's C# support runs on Microsoft .NET:
-- **Desktop.** CoreCLR with a JIT. Godot 4.x projects target `net8.0`, and a project can raise that.
-- **Android.** The .NET Android runtime.
-- **iOS.** Native AOT.
-- **Web.** Godot 4 does not support C# on web export yet.
-
-What is needed:
-1. **Target framework.** `J2Net.Runtime` is built for `net10.0` and cannot load into a .NET 8 process.
-   - The shim uses nothing that is .NET 9/10-only, except in the translator: `PersistedAssemblyBuilder` exists only on
-     .NET 9+, and it is a build-time dependency.
-   - So split the project into `J2Net.Runtime` (the shim; multi-target `net8.0;net10.0`) and `J2Net.Translator` (the
-     tool; `net10.0`).
-   - Translate with `--ref <dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.x/ref/net8.0`. The retargeter then writes 8.0
-     reference versions.
-   - This could not be tested here: only the 10.0 reference pack is installed offline.
-2. **Desktop.** With step 1, both modes work. Run-time translation is possible, which is useful for loading user-made
-   Java mods at run time.
-3. **iOS and Android.** Use ahead-of-time translation. The native AOT experiment above (13/14 programs identical) is
-   the evidence that the translated code and the shim compile and behave correctly without a JIT.
-4. **Usage in a Godot script.** Add the two DLLs as `<Reference>`s in the game's `.csproj` and call the Java API from C#.
-   - Java `String`, `int` and `long` map to C# types directly.
-   - Java collections are J2Net shim types (`java.util.HashMap` and so on). They implement the Java interfaces, not
-     `IDictionary`, so a thin adapter is convenient.
-
-## 4. Unity (Mono / IL2CPP)
-
-Unity runs C# on its own **Mono** runtime (editor, desktop) or converts IL to C++ with **IL2CPP** (consoles, iOS,
-WebGL, usually Android). Its API compatibility levels are **.NET Standard 2.1** and **.NET Framework 4.x**.
-- Assemblies built for `net8.0` or `net10.0` cannot be used.
-- IL2CPP has no JIT, so Reflection.Emit at run time is unavailable. Ordinary reflection works when the members are kept
-  (`link.xml`).
-
-What is needed:
-1. **Ahead-of-time translation only** (section 2).
-2. **A `netstandard2.1` build of the runtime shim.** An API scan of `J2Net.Runtime.dll` against the only offline
-   netstandard reference (`netstandard.dll` 2.0) found 136 type references outside it. Almost all of them belong to the
-   **translator and retargeter**, not the shim:
-   - `System.Reflection.Emit.*`;
-   - `System.Reflection.Metadata.*`;
-   - `PEReader`;
-   - `AssemblyLoadContext`;
-   - `System.Text.Json` for the cache.
-
-   They disappear with the Runtime/Translator split. The few that the shim itself uses each need a one-line polyfill.
-   Note that `Span`, `MathF`, `Index` and `Range` exist in 2.1, and the C# compiler attributes can be polyfilled:
-
-   | Type the shim uses | Polyfill |
-   |---|---|
-   | `BitOperations` | Small helper |
-   | `ReferenceEqualityComparer` | 5-line class |
-   | `BinaryPrimitives` | System.Memory package, or a helper |
-   | `DefaultInterpolatedStringHandler` | Compiler-generated: set `LangVersion` or add a polyfill |
-3. **Retarget translated DLLs to `netstandard.dll`** with `j2net translate --ref <dir containing netstandard.dll 2.1>`.
-   - The translated conformance DLL references only 13 framework types, **all present even in .NET Standard 2.0**.
-   - That is expected: translated Java code calls the J2Net shim, not the BCL. So the translated side is portable as it
-     is.
-4. **IL2CPP specifics:**
-   - a `link.xml` that preserves the translated assembly and `J2Net.Runtime` (the equivalent of the trimmer roots
-     above);
-   - Java threads become .NET threads, which WebGL does not have;
-   - code that uses only collections, math, strings and formatting runs on all IL2CPP targets.
-   - **Generics:** Java erases them, so translated code is almost entirely non-generic. That avoids IL2CPP's
-     generic-sharing pitfalls.
-5. **Unity's own JSON and serializers are unaffected.** Java objects are ordinary C# objects of the translated types.
-
-Estimated work:
-- Runtime/Translator split, the `net8.0` and `netstandard2.1` builds of the shim, polyfills and the placeholder change
-  in `ShimGeneric`: about 1–2 days.
-- Verifying in real Godot and Unity projects: about 1 day per engine, on a machine with the engines installed.
-
-## 5. Other JVM languages
+## 3. Other JVM languages
 
 All JVM languages compile to the same class files, so J2Net is not limited to Java source. Checked in this round:
 

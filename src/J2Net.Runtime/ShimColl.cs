@@ -99,6 +99,8 @@ namespace java.util
     {
         object? lower(object? e); object? floor(object? e); object? ceiling(object? e); object? higher(object? e);
         object? pollFirst(); object? pollLast(); NavigableSet descendingSet(); Iterator descendingIterator();
+        NavigableSet headSet(object? to, bool incl); NavigableSet tailSet(object? from, bool incl); NavigableSet subSet(object? from, bool fromIncl, object? to, bool toIncl);
+        NavigableSet reversed() => descendingSet();
     }
     public interface Queue : Collection { bool offer(object? e); object? poll(); object? peek(); object? element(); object? remove(); }
     public interface Deque : Queue, SequencedCollection
@@ -190,6 +192,8 @@ namespace java.util
         Map.Entry? lowerEntry(object? k); Map.Entry? floorEntry(object? k); Map.Entry? ceilingEntry(object? k); Map.Entry? higherEntry(object? k);
         object? lowerKey(object? k); object? floorKey(object? k); object? ceilingKey(object? k); object? higherKey(object? k);
         NavigableMap descendingMap(); NavigableSet navigableKeySet(); NavigableSet descendingKeySet();
+        NavigableMap headMap(object? to, bool incl); NavigableMap tailMap(object? from, bool incl); NavigableMap subMap(object? from, bool fromIncl, object? to, bool toIncl);
+        NavigableMap reversed() => descendingMap();
     }
 
     /// JDK: java.util.KeyValueHolder (Map.entry): immutable; toString k=v

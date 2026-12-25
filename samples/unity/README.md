@@ -1,16 +1,12 @@
 # Unity
 
-**Status: does not work yet.** Unity loads .NET Standard 2.1 or .NET Framework assemblies. `J2Net.Runtime` is built for
-.NET 10 only.
+**Status: untested in Unity.** The parts compile for .NET Standard 2.1 and ran on .NET 10; nobody has opened them in the editor yet. What
+is proven and what is not: [docs/ENGINES.md](../../docs/ENGINES.md#unity-what-is-proven-and-what-is-not).
 
-Done: the runtime is separate from the translator, so the part a game needs no longer contains the translator. It still
-uses `Reflection.Emit` in three places (proxies, `VarHandle` field addresses, stub classes); the last two have a path without it.
-
-Still needed: a `netstandard2.1` build of `J2Net.Runtime`, and translated dlls retargeted to it. Neither was tried.
-
-The intended use, once that exists:
-
-1. On a PC: `j2net build greeter.jar -o Assets/Plugins --ref <folder with netstandard.dll 2.1>`.
-2. Copy `J2Net.Runtime.dll` (netstandard2.1) next to it.
-3. Keep `Assets/J2Net/link.xml`, so that IL2CPP does not strip members that are reached by reflection.
-4. Use the Java classes from any script: `new demo.Greeter().greet("Unity")`.
+1. Build the runtime for Unity: `dotnet build -c Release -p:J2NetAllTargets=true src/J2Net.Runtime`, then copy
+   `src/J2Net.Runtime/bin/Release/netstandard2.1/J2Net.Runtime.dll` to `Assets/Plugins`.
+2. Translate the jar: `j2net build greeter.jar -o Assets/Plugins --ref <folder with netstandard.dll 2.1>`. The folder is in the NuGet
+   package `NETStandard.Library.Ref`, `ref/netstandard2.1`.
+3. Set the API compatibility level of the project to .NET Standard 2.1.
+4. Keep `Assets/J2Net/link.xml`, so that IL2CPP does not strip members that are reached by reflection. Add a line per translated dll.
+5. Use the Java classes from any script: `new demo.Greeter().greet("Unity")`.

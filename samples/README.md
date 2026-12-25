@@ -3,8 +3,8 @@
 | Folder | What | Status |
 |---|---|---|
 | [dotnet](dotnet) | console application that uses a jar through the `J2Net` package | the same setup is tested by `tests/package/run.sh` |
-| [godot](godot) | Godot 4 .NET project files and a script | **not verified in the engine yet** |
-| [unity](unity) | what a Unity project needs | **does not work yet**: see its README |
+| [godot](godot) | Godot 4 .NET project files and a script | ran in Godot 4.7.2 on Linux, see [ENGINES.md](../docs/ENGINES.md) |
+| [unity](unity) | what a Unity project needs | **never opened in Unity**: see its README |
 
 The samples use `libs/greeter.jar`, built from [java/demo/Greeter.java](java/demo/Greeter.java):
 

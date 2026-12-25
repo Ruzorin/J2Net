@@ -14,6 +14,7 @@ if [ $# -gt 0 ]; then RUNS=("$*"); else RUNS=(
   "PqFuzz 0 5000 300"
   "RandomFuzz 0 5000 200"
   "WeakFuzz 0 3000 200"
+  "TreeFuzz 20000 400 200"
 ); fi
 fail=0
 for run in "${RUNS[@]}"; do

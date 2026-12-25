@@ -297,7 +297,7 @@ namespace java.nio.file
         public static Path write(Path p, java.lang.Iterable lines, java.nio.charset.Charset cs, OpenOption[] o)
         {
             var sb = new StringBuilder(); var it = lines.iterator();
-            while (it.hasNext()) sb.Append(Rt.Str(it.next())).Append('\n');
+            while (it.hasNext()) sb.Append(Rt.Str(it.next())).Append(Rt.JSystem.NL);
             return write(p, Rt.SB(cs.E.GetBytes(sb.ToString()))!, o);
         }
         public static java.io.BufferedReader newBufferedReader(Path p) => newBufferedReader(p, java.nio.charset.StandardCharsets.UTF_8);
@@ -400,6 +400,14 @@ namespace java.nio.file
             if (!exists(p, o)) throw new NoSuchFileException(p.P);
             return java.nio.file.attribute.FileTime.fromMillis(new DateTimeOffset(File.GetLastWriteTimeUtc(Os(p))).ToUnixTimeMilliseconds());
         }
+        public static java.io.InputStream newInputStream(Path p, OpenOption[] o) => new java.io.FileInputStream(Rt.JFiles.Io(p, () => new FileStream(Os(p), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)));
+        public static java.io.OutputStream newOutputStream(Path p, OpenOption[] o) { var m = Mode(p, o); return new java.io.FileOutputStream(Rt.JFiles.Io(p, () => new FileStream(Os(p), m, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1))); }
+        public static long copy(java.io.InputStream i, Path b, CopyOption[] o)
+        {
+            Rt.Nn(i); if (Has(o, StandardCopyOption.REPLACE_EXISTING)) deleteIfExists(b); else if (exists(b, Array.Empty<LinkOption>())) throw new FileAlreadyExistsException(b.P);
+            using var f = Rt.JFiles.Io(b, () => new FileStream(Os(b), FileMode.CreateNew, FileAccess.Write)); return i.transferTo(new java.io.FileOutputStream(f));
+        }
+        public static long copy(Path a, java.io.OutputStream o) { Rt.Nn(o); var i = newInputStream(a, Array.Empty<OpenOption>()); try { return i.transferTo(o); } finally { i.close(); } }
         public static Path createTempDirectory(string? prefix, java.nio.file.attribute.FileAttribute[] a) => Path.of(Directory.CreateTempSubdirectory(prefix).FullName, Array.Empty<string>());
         public static Path createTempFile(string? prefix, string? suffix, java.nio.file.attribute.FileAttribute[] a)
         {
@@ -504,13 +512,25 @@ namespace J2Net
             internal static string Os(string p) => p.Length == 0 ? "." : p;
             public static TextReader OpenText(string name) { var p = new java.nio.file.Path(name); return Io(p, () => (TextReader)new StreamReader(Os(p), new UTF8Encoding(false))); }
             public static TextWriter CreateText(string name, bool append) { var p = new java.nio.file.Path(name); return Io(p, () => (TextWriter)new StreamWriter(Os(p), append, new UTF8Encoding(false))); }
+            /// the older java.io classes: FileNotFoundException with the reason in the message
+            internal static FileStream OpenOld(string name, Func<FileStream> f)
+            {
+                Rt.Nn(name); if (Directory.Exists(Os(name))) throw new java.io.FileNotFoundException(name + Reason(5, "Is a directory"));
+                try { return f(); }
+                catch (FileNotFoundException) { throw new java.io.FileNotFoundException(name + Reason(2, "No such file or directory")); }
+                catch (DirectoryNotFoundException) { throw new java.io.FileNotFoundException(name + Reason(3, "No such file or directory")); }
+                catch (UnauthorizedAccessException) { throw new java.io.FileNotFoundException(name + Reason(5, "Permission denied")); }
+            }
+            /// " (reason)": on Windows the system's own text for the error, in the language of the system
+            static string Reason(int win32, string unix) => " (" + (OperatingSystem.IsWindows() ? new System.ComponentModel.Win32Exception(win32).Message.TrimEnd('.', '\r', '\n', ' ') : unix) + ")";
             /// .NET IO failures as the JDK's exceptions (UnixException.translateToIOException)
             public static T Io<T>(java.nio.file.Path p, Func<T> f)
             {
                 try { return f(); }
                 catch (FileNotFoundException) { throw new java.nio.file.NoSuchFileException(p.P); }
                 catch (DirectoryNotFoundException) { throw new java.nio.file.NoSuchFileException(p.P); }
-                catch (UnauthorizedAccessException) { if (!OperatingSystem.IsWindows() && Directory.Exists(Os(p))) throw new java.nio.file.FileSystemException(p.P, null, "Is a directory"); throw new java.nio.file.AccessDeniedException(p.P); }
+                catch (UnauthorizedAccessException) { if (!OperatingSystem.IsWindows() && Directory.Exists(Os(p))) throw new java.nio.file.FileSystemException(p.P, null, "Is a directory");   // Windows: access denied
+                    throw new java.nio.file.AccessDeniedException(p.P); }
                 catch (System.IO.IOException e) { throw new java.io.IOException(p.P + ": " + e.Message); }
             }
             public static void Io(java.nio.file.Path p, Action f) => Io(p, () => { f(); return 0; });

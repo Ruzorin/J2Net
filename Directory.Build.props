@@ -1,12 +1,14 @@
 <Project>
   <PropertyGroup>
-    <Version>0.1.2</Version>
+    <Version>0.2.0</Version>
     <Authors>Efe Güldal</Authors>
     <Copyright>Copyright (c) 2026 Efe Güldal</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Ruzorin/J2Net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Ruzorin/J2Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <!-- no folder names of the build computer in the assemblies -->
+    <PathMap>$(MSBuildThisFileDirectory)=/j2net/</PathMap>
     <PackageTags>java;jvm;bytecode;il;translator;jar;kotlin;interop</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts</PackageOutputPath>

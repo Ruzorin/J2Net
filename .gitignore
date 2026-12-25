@@ -8,3 +8,4 @@ artifacts/
 tests/compat/out/
 tests/bench/out/
 /windows-check/
+.conf.sh

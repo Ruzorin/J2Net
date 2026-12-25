@@ -95,7 +95,9 @@ public sealed class ClassFile
         var r = new Reader(b);
         if (r.U4() != 0xCAFEBABE) throw new FormatException("not a class file");
         var cf = new ClassFile { Minor = r.U2(), Major = r.U2() };
-        if (cf.Major > 69) throw new FormatException($"class file version {cf.Major} > 69 (Java 25)");
+        if (cf.Major > 71) throw new FormatException($"class file version {cf.Major} > 71 (Java 27)");
+        // preview features of 26 and 27 may mean anything; the final format of both is that of 25
+        if (cf.Major > 69 && cf.Minor == 65535) throw new FormatException($"class file version {cf.Major}.65535 uses preview features of Java {cf.Major - 44}");
         int n = r.U2();
         cf.Cp = new CpEntry?[n];
         for (int i = 1; i < n; i++)

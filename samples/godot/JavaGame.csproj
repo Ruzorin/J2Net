@@ -1,11 +1,11 @@
-<Project Sdk="Godot.NET.Sdk/4.5.0">
+<Project Sdk="Godot.NET.Sdk/4.7.2">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="J2Net" Version="0.1.2" />
+    <PackageReference Include="J2Net" Version="0.2.0" />
     <JavaReference Include="libs/*.jar" />
   </ItemGroup>
 </Project>

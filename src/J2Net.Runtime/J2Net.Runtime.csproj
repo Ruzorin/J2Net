@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- J2NetAllTargets=true adds net8.0 (Godot 4) and netstandard2.1 (Unity); their reference packs come from nuget.org -->
+    <TargetFrameworks Condition="'$(J2NetAllTargets)' == 'true'">net10.0;net8.0;netstandard2.1</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TargetFrameworks)' == ''">net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -11,6 +14,8 @@
     <RootNamespace>J2Net</RootNamespace>
     <Description>Runtime library of J2Net: the JDK behaviour that translated Java code needs, in C#. Translated assemblies reference it.</Description>
   </PropertyGroup>
+  <!-- C# bodies of the JDK's native methods: only full JDK mode needs them, which needs the translator at run time -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'"><Compile Remove="Natives*.cs" /></ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="J2Net.Translator" />
   </ItemGroup>

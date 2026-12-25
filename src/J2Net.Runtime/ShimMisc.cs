@@ -50,7 +50,10 @@ namespace java.util.regex
 
     public sealed class Pattern
     {
-        internal readonly Regex R; readonly string _p; readonly int _flags;
+        internal readonly Regex R; readonly string _p; readonly int _flags; Regex? _whole, _start;
+        /// the pattern bound to both ends / to the start; making one costs far more than running it
+        internal Regex Whole => _whole ??= new Regex("\\A(?:" + R + ")\\z", R.Options);
+        internal Regex Start => _start ??= new Regex("\\A(?:" + R + ")", R.Options);
         public const int UNIX_LINES = 1, CASE_INSENSITIVE = 2, COMMENTS = 4, MULTILINE = 8, LITERAL = 16, DOTALL = 32, UNICODE_CASE = 64, CANON_EQ = 128, UNICODE_CHARACTER_CLASS = 256;
         Pattern(string p, int flags)
         {
@@ -89,8 +92,8 @@ namespace java.util.regex
         readonly Pattern _p; string _s; Match? _m; int _from, _append; bool _searched;
         internal Matcher(Pattern p, string s) { _p = p; _s = s; }
         Match M => _m is { Success: true } ? _m : throw new java.lang.IllegalStateException("No match found");
-        public bool matches() { var r = new Regex("\\A(?:" + _p.R + ")\\z", _p.R.Options); _m = r.Match(_s); _searched = true; if (_m.Success) _from = _m.Index + Math.Max(_m.Length, 1); return _m.Success; }
-        public bool lookingAt() { var r = new Regex("\\A(?:" + _p.R + ")", _p.R.Options); _m = r.Match(_s); return _m.Success; }
+        public bool matches() { _m = _p.Whole.Match(_s); _searched = true; if (_m.Success) _from = _m.Index + Math.Max(_m.Length, 1); return _m.Success; }
+        public bool lookingAt() { _m = _p.Start.Match(_s); return _m.Success; }
         public bool find()
         {
             if (_from > _s.Length) { _m = null; return false; }

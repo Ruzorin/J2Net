@@ -74,6 +74,10 @@ namespace java.io
     {
         readonly TextReader _r;
         internal InputStreamReader(TextReader r) { _r = r; }
+        InputStreamReader(InputStream i, System.Text.Encoding e) { _r = new StreamReader(new NetStream((InputStream)Rt.Nn(i)!, null), e, false, 8192); }
+        public InputStreamReader(InputStream i) : this(i, new System.Text.UTF8Encoding(false)) { }
+        public InputStreamReader(InputStream i, java.nio.charset.Charset cs) : this(i, ((java.nio.charset.Charset)Rt.Nn(cs)!).E) { }
+        public InputStreamReader(InputStream i, string cs) : this(i, Streams.Enc(cs)) { }
         public override int read() => _r.Read();
         public override int read(char[] b, int off, int len) { Check(b, off, len); if (len == 0) return 0; int n = _r.Read(b, off, len); return n == 0 ? -1 : n; }
         public override bool ready() => _r.Peek() >= 0;
@@ -168,6 +172,11 @@ namespace java.io
     {
         readonly TextWriter _w;
         internal OutputStreamWriter(TextWriter w) { _w = w; }
+        sealed class NoMark(System.Text.Encoding e) : System.Text.Encoding { public override ReadOnlySpan<byte> Preamble => default; public override byte[] GetPreamble() => Array.Empty<byte>(); public override int GetByteCount(char[] c, int i, int n) => e.GetByteCount(c, i, n); public override int GetBytes(char[] c, int i, int n, byte[] b, int j) => e.GetBytes(c, i, n, b, j); public override int GetCharCount(byte[] b, int i, int n) => e.GetCharCount(b, i, n); public override int GetChars(byte[] b, int i, int n, char[] c, int j) => e.GetChars(b, i, n, c, j); public override int GetMaxByteCount(int n) => e.GetMaxByteCount(n); public override int GetMaxCharCount(int n) => e.GetMaxCharCount(n); }
+        OutputStreamWriter(OutputStream o, System.Text.Encoding e) { _w = new StreamWriter(new NetStream(null, (OutputStream)Rt.Nn(o)!), e.GetPreamble().Length > 0 ? new NoMark(e) : e, 8192); }
+        public OutputStreamWriter(OutputStream o) : this(o, new System.Text.UTF8Encoding(false)) { }
+        public OutputStreamWriter(OutputStream o, java.nio.charset.Charset cs) : this(o, ((java.nio.charset.Charset)Rt.Nn(cs)!).E) { }
+        public OutputStreamWriter(OutputStream o, string cs) : this(o, Streams.Enc(cs)) { }
         public override void write(int c) => _w.Write((char)c);
         public override void write(char[] b, int off, int len) { Reader.Check(b, off, len); _w.Write(b, off, len); }
         public override void write(string s) => _w.Write(s);
@@ -185,7 +194,7 @@ namespace java.io
         public override void write(char[] b, int off, int len) => _out.write(b, off, len);
         public override void write(string s) => _out.write(s);
         public override void write(int c) => _out.write(c);
-        public virtual void newLine() => _out.write("\n");
+        public virtual void newLine() => _out.write(Rt.JSystem.NL);
         public override void flush() => _out.flush();
         public override void close() => _out.close();
     }
@@ -205,13 +214,15 @@ namespace java.io
         public void print(double d) => write(Rt.JDouble.toString(d));
         public void print(bool b) => write(b ? "true" : "false");
         public void print(char c) => write(c);
-        public void println() => write("\n");
+        public void println() => write(Rt.JSystem.NL);
         public void println(string? s) { print(s); println(); }
         public void println(object? o) { print(o); println(); }
         public void println(int i) { print(i); println(); }
         public void println(long l) { print(l); println(); }
         public void println(double d) { print(d); println(); }
         public void println(bool b) { print(b); println(); }
+        public PrintWriter printf(java.util.Locale? l, string fmt, object?[] args) { write(Rt.JFormat.Format(l, fmt, args)); return this; }
+        public PrintWriter format(java.util.Locale? l, string fmt, object?[] args) => printf(l, fmt, args);
         public PrintWriter printf(string fmt, object?[] args) { write(Rt.JFormat.Format(fmt, args)); return this; }
         public PrintWriter format(string fmt, object?[] args) => printf(fmt, args);
         public override void flush() => _out.flush();

@@ -78,7 +78,8 @@ public final class System {
     public static void gc() { Runtime.getRuntime().gc(); }
     public static void runFinalization() { gc(); }
     public static void load(String f) { throw new UnsatisfiedLinkError("native libraries are not supported: " + f); }
-    public static void loadLibrary(String n) { throw new UnsatisfiedLinkError("no " + n + " in java.library.path: "); }
+    // libraries of the JDK whose native methods exist in C#
+    public static void loadLibrary(String n) { if (n.equals("extnet") || n.equals("net") || n.equals("nio")) return; throw new UnsatisfiedLinkError("no " + n + " in java.library.path: "); }
     public static String mapLibraryName(String n) { return "lib" + n + ".so"; }
 
     public interface Logger {

@@ -12,7 +12,7 @@ using static J2Net.Host;
 
 namespace J2Net;
 
-public sealed class Translator
+public sealed partial class Translator
 {
     /// see Host.HostAssemblies
     public static List<Assembly> HostAssemblies => Host.HostAssemblies;
@@ -45,7 +45,7 @@ public sealed class Translator
     public readonly SortedSet<string> ExternalRefs = new();            // owner.name desc referenced outside the jar
 
     /// bump when the translator's output changes (part of the translation cache key, fix 8)
-    public const string Version = "j2n2.0.1";
+    public const string Version = "j2n2.3";
     readonly PersistedAssemblyBuilder? _pab;
     readonly string _asmName;
 
@@ -53,6 +53,8 @@ public sealed class Translator
     /// creating 10k+ dynamic types one by one; and the image can be cached per jar, see TryLoadCache/SaveCache)
     public Translator(string asmName, bool persisted = false)
     {
+        if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+            throw new PlatformNotSupportedException("J2Net cannot translate Java classes inside a native AOT application: there is no JIT to load the result. Translate the jars at build time (JavaReference items or 'j2net build'). See docs/AOT.md of J2Net.");
         _asmName = asmName;
         if (persisted) { _pab = new PersistedAssemblyBuilder(new AssemblyName(asmName), typeof(object).Assembly); _mod = _pab.DefineDynamicModule(asmName); return; }
         var ab = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(asmName), AssemblyBuilderAccess.Run);
@@ -66,7 +68,7 @@ public sealed class Translator
     Type? RuntimeType(string internalName) => HostType(internalName) ?? Libs.Find(internalName) ?? (Jdk.On ? Libs.FromDescriptor(internalName, LibName) : null);
 
     void Feat(string k) { Features.TryGetValue(k, out var n); Features[k] = n + 1; }
-    void Problem(string p) { if (!Problems.Contains(p)) Problems.Add(p); }
+    void Problem(string p) { if (p.Contains(" @@ ")) Console.Error.WriteLine(p); if (!Problems.Contains(p)) Problems.Add(p); }
 
     // ================================================================== type mapping
 
@@ -396,7 +398,7 @@ public sealed class Translator
             bool open = il.GetType().GetField("_exceptionStack", F)?.GetValue(il) is System.Collections.ICollection st ? st.Count > 0
                       : il.GetType().GetField("m_currExcStackCount", F)?.GetValue(il) is int n && n > 0;
             if (!open) break;
-            try { il.BeginCatchBlock(typeof(object)); il.Emit(OpCodes.Rethrow); } catch (Exception) { }
+            try { il.BeginCatchBlock(typeof(object)); il.Emit(OpCodes.Rethrow); } catch (Exception) { try { il.BeginCatchBlock(null!); il.Emit(OpCodes.Rethrow); } catch (Exception) { } }   // second: inside a filter
             try { il.EndExceptionBlock(); } catch (Exception) { break; }
         }
     }
@@ -1191,7 +1193,7 @@ public sealed class Translator
         public bool Wide => K is 'J' or 'D';
     }
 
-    sealed class Body
+    sealed partial class Body
     {
         readonly Translator T; readonly TInfo Ti; readonly MemberInfo M; readonly ILGenerator Il; readonly ClassFile Cf;
         readonly byte[] C;
@@ -1266,6 +1268,7 @@ public sealed class Translator
         // ctx is a local updated wherever the covering set changes (and at every branch target), so the faulting pc's ctx is
         // known without per-instruction bookkeeping. Returns inside the region become 'stloc ret; leave retLabel'.
         bool _eh;
+        static readonly bool _noRegions = Environment.GetEnvironmentVariable("J2NET_EH_DISPATCH") == "1";   // test: the dispatcher for every method
         LocalBuilder? _ctxLoc, _pendLoc, _exLoc, _retLoc;
         Label _retLabel;
 
@@ -1291,14 +1294,17 @@ public sealed class Translator
                     else { int n = S4(p + 4); for (int i = 0; i < n; i++) L(pc + S4(p + 12 + 8 * i)); }
                 }
             }
+            FindScalars(starts); FindLoops(starts);
             // Java StackOverflowError is catchable; a .NET stack overflow kills the process. Methods that call back into translated
             // code (the only way to recurse) probe the stack first: InsufficientExecutionStackException -> StackOverflowError.
-            if (starts.Any(pc => C[pc] is >= 182 and <= 185 && T._t.ContainsKey(Cf.MemberRef(U2(pc + 1)).Owner)))
+            if (starts.Any(pc => C[pc] is >= 182 and <= 185 && T._t.ContainsKey(Cf.MemberRef(U2(pc + 1)).Owner)) && T.MayRecurse(Cf, M))
             {
                 _recursive = true;
-                Il.Emit(OpCodes.Call, typeof(System.Runtime.CompilerServices.RuntimeHelpers).GetMethod(nameof(System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack))!);
+                Helper("probe");
             }
             var exs = M.Code!.Exceptions;
+            if (exs.Count > 0 && !_noRegions && PlanRegions(starts, exs)) { T.Feat("exception handlers (try/catch/finally)"); if (_regions!.Count == 0) { _regions = null; EmitBody(starts, new()); } else EmitRegions(starts); return; }
+            if (exs.Count > 0) T.Feat("exception dispatcher");
             _eh = exs.Count > 0;
             var ctxOf = new Dictionary<int, int>();
             var ctxLists = new List<List<int>> { new() };
@@ -1400,8 +1406,11 @@ public sealed class Translator
                 if (!reachable) _st = _saved.TryGetValue(pc, out var sv) ? new List<SK>(sv) : new List<SK>();
                 bool isLabel = _labels.TryGetValue(pc, out var lab);
                 if (isLabel) Il.MarkLabel(lab);
+                if (!_eh && (reachable || isLabel) && (_reach is null || _reach.ContainsKey(pc))) LoopCopy(pc, starts);
                 if (_eh && (isLabel || ctxOf[pc] != prevCtx)) { Il.Emit(OpCodes.Ldc_I4, ctxOf[pc]); Il.Emit(OpCodes.Stloc, _ctxLoc!); }
                 if (_eh) prevCtx = ctxOf[pc];
+                _cur = pc;
+                if (_skipPc == pc || _reach is not null && !_reach.ContainsKey(pc)) { reachable = false; continue; }
                 reachable = Op(pc);
             }
             // a branch target that is not an instruction start of the emitted body (never seen with javac, but
@@ -1421,7 +1430,7 @@ public sealed class Translator
         void Return(bool value)
         {
             if (value) Pop();
-            if (_eh) { if (value) Il.Emit(OpCodes.Stloc, _retLoc!); Il.Emit(OpCodes.Leave, _retLabel); }
+            if (_eh || _open.Count > 0) { _retUsed = true; if (value) Il.Emit(OpCodes.Stloc, _retLoc!); Il.Emit(OpCodes.Leave, _retLabel); }
             else
             {
                 // 'call; ret' is an implicit tail call for the .NET compilers: endless recursion became an endless loop (native AOT)
@@ -1441,6 +1450,7 @@ public sealed class Translator
             int op = C[pc];
             if (TestEmitFail is { } tf && M.Name == tf && pc > 8) throw new InvalidOperationException("test: emit failure (J2NET_TEST_EMITFAIL)");   // CloseFailedBody test hook
             T.Feat("op " + op.ToString("D3"));
+            if (ScalarOp(pc)) return true;
             switch (op)
             {
                 case 0: return true;
@@ -1498,40 +1508,46 @@ public sealed class Translator
                 case >= 153 and <= 158:
                 {
                     Pop(); int tgt = pc + S2(pc + 1); Save(tgt);
-                    if (op == 153) Il.Emit(OpCodes.Brfalse, L(tgt));
-                    else if (op == 154) Il.Emit(OpCodes.Brtrue, L(tgt));
-                    else { Il.Emit(OpCodes.Ldc_I4_0); Il.Emit(op switch { 155 => OpCodes.Blt, 156 => OpCodes.Bge, 157 => OpCodes.Bgt, _ => OpCodes.Ble }, L(tgt)); }
+                    if (op == 153) Br(OpCodes.Brfalse, tgt);
+                    else if (op == 154) Br(OpCodes.Brtrue, tgt);
+                    else { Il.Emit(OpCodes.Ldc_I4_0); Br(op switch { 155 => OpCodes.Blt, 156 => OpCodes.Bge, 157 => OpCodes.Bgt, _ => OpCodes.Ble }, tgt); }
                     return true;
                 }
                 case >= 159 and <= 166:
                 {
                     PopN(2); int tgt = pc + S2(pc + 1); Save(tgt);
-                    Il.Emit(op switch { 159 or 165 => OpCodes.Beq, 160 or 166 => OpCodes.Bne_Un, 161 => OpCodes.Blt, 162 => OpCodes.Bge, 163 => OpCodes.Bgt, _ => OpCodes.Ble }, L(tgt));
+                    Br(op switch { 159 or 165 => OpCodes.Beq, 160 or 166 => OpCodes.Bne_Un, 161 => OpCodes.Blt, 162 => OpCodes.Bge, 163 => OpCodes.Bgt, _ => OpCodes.Ble }, tgt);
                     return true;
                 }
-                case 167: { int tgt = pc + S2(pc + 1); Save(tgt); Il.Emit(OpCodes.Br, L(tgt)); return false; }
-                case 200: { int tgt = pc + S4(pc + 1); Save(tgt); Il.Emit(OpCodes.Br, L(tgt)); return false; }
+                case 167: { int tgt = pc + S2(pc + 1); Save(tgt); Br(OpCodes.Br, tgt); return false; }
+                case 200: { int tgt = pc + S4(pc + 1); Save(tgt); Br(OpCodes.Br, tgt); return false; }
                 case 168: case 169: case 201: throw new NotSupportedException("jsr/ret (pre-Java-7 class file)");
                 case 170:
                 {
                     Pop(); int p = (pc + 4) & ~3; int def = pc + S4(p), lo = S4(p + 4), hi = S4(p + 8);
                     var ls = new Label[hi - lo + 1];
-                    for (int i = 0; i < ls.Length; i++) { int t = pc + S4(p + 12 + 4 * i); Save(t); ls[i] = L(t); }
+                    for (int i = 0; i < ls.Length; i++) { int t = pc + S4(p + 12 + 4 * i); Save(t); ls[i] = SwitchTarget(t); }
                     Save(def);
                     if (lo != 0) { Il.Emit(OpCodes.Ldc_I4, lo); Il.Emit(OpCodes.Sub); }
-                    Il.Emit(OpCodes.Switch, ls); Il.Emit(OpCodes.Br, L(def));
+                    Il.Emit(OpCodes.Switch, ls); Br(OpCodes.Br, def);
                     T.Feat("tableswitch"); return false;
                 }
                 case 171:
                 {
                     Pop(); int p = (pc + 4) & ~3; int def = pc + S4(p), n = S4(p + 4);
                     var key = Temp('I'); Il.Emit(OpCodes.Stloc, key);
-                    for (int i = 0; i < n; i++)
+                    for (int i = 0; i < n; i++) Save(pc + S4(p + 12 + 8 * i));
+                    // the keys are in ascending order: halve the range until few are left
+                    void Search(int a, int b)
                     {
-                        int match = S4(p + 8 + 8 * i), t = pc + S4(p + 12 + 8 * i); Save(t);
-                        Il.Emit(OpCodes.Ldloc, key); Il.Emit(OpCodes.Ldc_I4, match); Il.Emit(OpCodes.Beq, L(t));
+                        if (b - a <= 4) { for (int i = a; i < b; i++) { Il.Emit(OpCodes.Ldloc, key); Il.Emit(OpCodes.Ldc_I4, S4(p + 8 + 8 * i)); Br(OpCodes.Beq, pc + S4(p + 12 + 8 * i)); } return; }
+                        int m = (a + b) / 2; var upper = Il.DefineLabel(); var done = Il.DefineLabel();
+                        Il.Emit(OpCodes.Ldloc, key); Il.Emit(OpCodes.Ldc_I4, S4(p + 8 + 8 * m)); Il.Emit(OpCodes.Bge, upper);
+                        Search(a, m); Il.Emit(OpCodes.Br, done);
+                        Il.MarkLabel(upper); Search(m, b); Il.MarkLabel(done);
                     }
-                    Free('I', key); Save(def); Il.Emit(OpCodes.Br, L(def));
+                    Search(0, n);
+                    Free('I', key); Save(def); Br(OpCodes.Br, def);
                     T.Feat("lookupswitch"); return false;
                 }
                 case >= 172 and <= 176: Return(true); return false;
@@ -1589,7 +1605,7 @@ public sealed class Translator
                     var cn = Cf.ClassName(U2(pc + 1));
                     if (VirtualItf.Contains(cn)) { Il.Emit(OpCodes.Ldstr, cn); Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.CheckCast))!); return true; }
                     var t = Boxed.TryGetValue(cn, out var bt0) && bt0 != typeof(object) ? bt0 : T.MapClass(cn);
-                    if (t.IsValueType) { Il.Emit(OpCodes.Ldtoken, t); Il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!); Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.CheckType))!); }   // checkcast Integer: type check only
+                    if (t.IsValueType) Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.CheckBox))!.MakeGenericMethod(t));   // checkcast Integer: type check only
                     else if (t != typeof(object)) Il.Emit(OpCodes.Castclass, t);
                     return true;
                 }
@@ -1627,7 +1643,7 @@ public sealed class Translator
                 case 198: case 199:
                 {
                     Pop(); int tgt = pc + S2(pc + 1); Save(tgt);
-                    Il.Emit(op == 198 ? OpCodes.Brfalse : OpCodes.Brtrue, L(tgt)); return true;
+                    Br(op == 198 ? OpCodes.Brfalse : OpCodes.Brtrue, tgt); return true;
                 }
             }
             throw new NotSupportedException("opcode " + op);
@@ -1637,6 +1653,7 @@ public sealed class Translator
         /// stack [arr, idx(, val)] -> same stack, after Ops.chkIdx(arr.Length, idx)
         void ArrIdx(bool store, char vk)
         {
+            if (_copy is not null && _copy.Safe.Contains(_cur)) return;
             LocalBuilder? v = null;
             if (store) { v = Temp(vk); Il.Emit(OpCodes.Stloc, v); }
             var i = Temp('I'); Il.Emit(OpCodes.Stloc, i);
@@ -1979,6 +1996,7 @@ public sealed class Translator
         /// call site and cached in a static field of the class; Rt.TypeSwitch / Rt.EnumSwitch implement the JDK matching rules.
         void SwitchSite(BootstrapMethod bm, bool isEnum, string idesc)
         {
+            if (!isEnum && ClassSwitch(bm, idesc)) return;
             PopN(2);
             var selT = T.MapMethodDesc(idesc).P[0];
             if (selT.IsValueType)
@@ -1998,6 +2016,49 @@ public sealed class Translator
             Il.MarkLabel(have);
             Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(isEnum ? nameof(Rt.EnumSwitch) : nameof(Rt.TypeSwitch))!);
             Push('I');
+        }
+        /// all labels are classes: a chain of type tests, no label array. When the tableswitch/lookupswitch on the result follows
+        /// directly, every test jumps straight to its case.
+        bool ClassSwitch(BootstrapMethod bm, string idesc)
+        {
+            if (T.MapMethodDesc(idesc).P[0].IsValueType || bm.Args.Any(a => Cf.Cp[a]!.Tag != CpTag.Class || MissingClass(Cf.ClassName(a)))) return false;
+            PopN(2);
+            int n = bm.Args.Length, sw = _cur + 5;
+            var cases = new Dictionary<int, int>(); int def = -1;
+            if (sw < C.Length && !_labels.ContainsKey(sw) && C[sw] is 170 or 171)
+            {
+                int p = (sw + 4) & ~3; def = sw + S4(p);
+                if (C[sw] == 170) { int lo = S4(p + 4), hi = S4(p + 8); for (int i = lo; i <= hi; i++) cases[i] = sw + S4(p + 12 + 4 * (i - lo)); }
+                else for (int i = 0; i < S4(p + 4); i++) cases[S4(p + 8 + 8 * i)] = sw + S4(p + 12 + 8 * i);
+                _skipPc = sw;
+            }
+            var end = Il.DefineLabel();
+            void Result(OpCode when, int k)
+            {
+                if (def >= 0) { int t = cases.TryGetValue(k, out var c) ? c : def; Save(t); Br(when, t); return; }
+                var no = Il.DefineLabel();
+                if (when != OpCodes.Br) Il.Emit(when == OpCodes.Brtrue ? OpCodes.Brfalse : OpCodes.Brtrue, no);
+                Il.Emit(OpCodes.Ldc_I4, k); Il.Emit(OpCodes.Br, end); Il.MarkLabel(no);
+            }
+            var ri = Temp('I'); var sel = Temp('A');
+            Il.Emit(OpCodes.Stloc, ri); Il.Emit(OpCodes.Stloc, sel);
+            Il.Emit(OpCodes.Ldloc, sel); Result(OpCodes.Brfalse, -1);
+            for (int i = 0; i < n; i++)
+            {
+                var cn = Cf.ClassName(bm.Args[i]); var skip = Il.DefineLabel();
+                if (i > 0) { Il.Emit(OpCodes.Ldloc, ri); Il.Emit(OpCodes.Ldc_I4, i); Il.Emit(OpCodes.Bgt, skip); }
+                else { Il.Emit(OpCodes.Ldloc, ri); Il.Emit(OpCodes.Brtrue, skip); }
+                Il.Emit(OpCodes.Ldloc, sel);
+                if (VirtualItf.Contains(cn)) { Il.Emit(OpCodes.Ldstr, cn); Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.InstOf))!); }
+                else Il.Emit(OpCodes.Isinst, Boxed.TryGetValue(cn, out var bt) ? bt : T.MapClass(cn));
+                Result(OpCodes.Brtrue, i);
+                Il.MarkLabel(skip);
+            }
+            Result(OpCodes.Br, n);
+            Il.MarkLabel(end);
+            Free('I', ri); Free('A', sel);
+            if (def < 0) Push('I');
+            return true;
         }
         void EmitType(Type t) { Il.Emit(OpCodes.Ldtoken, t); Il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!); }
         /// one switch label constant: Class, String, Integer, or condy (primitiveClass, EnumDesc via ConstantBootstraps.invoke)
@@ -2052,6 +2113,7 @@ public sealed class Translator
         void Concat(string idesc, BootstrapMethod bm, bool noRecipe)
         {
             var (ps, _) = T.MapMethodDesc(idesc);
+            if (FastConcat(ps, bm, noRecipe)) return;
             var tmp = SpillArgs(ps);
             if (!noRecipe) Il.Emit(OpCodes.Ldstr, Cf.Utf8(Cf.Cp[bm.Args[0]]!.A));
             Il.Emit(OpCodes.Ldc_I4, ps.Length); Il.Emit(OpCodes.Newarr, typeof(object));
@@ -2081,6 +2143,52 @@ public sealed class Translator
             Push('A');
         }
 
+        bool FastConcat(Type[] ps, BootstrapMethod bm, bool noRecipe)
+        {
+            // pieces: argument index or constant text
+            var parts = new List<(int Arg, string? Text)>(); var text = new System.Text.StringBuilder(); int ai = 0, ci = 1;
+            void Flush() { if (text.Length > 0) { parts.Add((-1, text.ToString())); text.Clear(); } }
+            if (noRecipe) for (int i = 0; i < ps.Length; i++) parts.Add((i, null));
+            else
+                foreach (var ch in Cf.Utf8(Cf.Cp[bm.Args[0]]!.A))
+                {
+                    if (ch == '\u0001') { Flush(); parts.Add((ai++, null)); }
+                    else if (ch != '\u0002') text.Append(ch);
+                    else
+                    {
+                        var ce = Cf.Cp[bm.Args[ci++]]!;
+                        if (ce.Tag == CpTag.String) text.Append(Cf.Utf8(ce.A)); else if (ce.Tag == CpTag.Integer) text.Append(ce.I); else if (ce.Tag == CpTag.Long) text.Append(ce.L); else return false;
+                    }
+                }
+            Flush();
+            if (parts.Any(p => p.Arg >= ps.Length)) return false;
+            var tmp = SpillArgs(ps);
+            for (int i = 0; i < ps.Length; i++)
+                if (!ps[i].IsValueType && ps[i] != typeof(string))
+                {
+                    var str = Il.DeclareLocal(typeof(string));
+                    Il.Emit(OpCodes.Ldloc, tmp[i]); Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.Str), new[] { typeof(object) })!); Il.Emit(OpCodes.Stloc, str); tmp[i] = str;
+                }
+            var cb = typeof(Rt.ConcatBuf);
+            if (parts.Count == 2 && parts.All(p => p.Text is not null || !ps[p.Arg].IsValueType))
+            {
+                foreach (var (a, t) in parts)
+                    if (t is not null) Il.Emit(OpCodes.Ldstr, t);
+                    else { var have = Il.DefineLabel(); Il.Emit(OpCodes.Ldloc, tmp[a]); Il.Emit(OpCodes.Dup); Il.Emit(OpCodes.Brtrue, have); Il.Emit(OpCodes.Pop); Il.Emit(OpCodes.Ldstr, "null"); Il.MarkLabel(have); }
+                Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.Concat2))!); Push('A'); return true;
+            }
+            Il.Emit(OpCodes.Call, cb.GetMethod("Begin")!);
+            foreach (var (a, t) in parts)
+            {
+                if (t is not null) { if (t.Length == 1) { Il.Emit(OpCodes.Ldc_I4, (int)t[0]); Il.Emit(OpCodes.Callvirt, cb.GetMethod("C")!); } else { Il.Emit(OpCodes.Ldstr, t); Il.Emit(OpCodes.Callvirt, cb.GetMethod("S")!); } continue; }
+                Il.Emit(OpCodes.Ldloc, tmp[a]);
+                var pt = tmp[a].LocalType;
+                Il.Emit(OpCodes.Callvirt, cb.GetMethod(pt == typeof(string) ? "S" : pt == typeof(char) ? "C" : pt == typeof(bool) ? "Z" : pt == typeof(long) ? "J" : pt == typeof(double) ? "D" : pt == typeof(float) ? "F" : "I")!);
+            }
+            Il.Emit(OpCodes.Callvirt, cb.GetMethod("End")!); Push('A');
+            return true;
+        }
+
         void RecordMethod(string iname, string idesc, BootstrapMethod bm)
         {
             var recType = Ti.Tb;
@@ -2108,7 +2216,15 @@ public sealed class Translator
                 case "hashCode":
                 {
                     Pop(); var r = Il.DeclareLocal(typeof(object)); Il.Emit(OpCodes.Stloc, r);
-                    Vals(r, false); Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.RecordHashCode))!); Push('I'); return;
+                    Il.Emit(OpCodes.Ldc_I4_0);
+                    foreach (var g in getters)
+                    {
+                        Il.Emit(OpCodes.Ldc_I4, 31); Il.Emit(OpCodes.Mul); Il.Emit(OpCodes.Ldloc, r); Il.Emit(OpCodes.Ldfld, g);
+                        var ft = g.FieldType;
+                        Il.Emit(OpCodes.Call, !ft.IsValueType ? typeof(Rt).GetMethod(nameof(Rt.Hash))! : typeof(Rt).GetMethod(nameof(Rt.H), new[] { ft == typeof(bool) || ft == typeof(long) || ft == typeof(double) || ft == typeof(float) ? ft : typeof(int) })!);
+                        Il.Emit(OpCodes.Add);
+                    }
+                    Push('I'); return;
                 }
                 case "equals":
                 {
@@ -2117,9 +2233,16 @@ public sealed class Translator
                     Il.Emit(OpCodes.Stloc, other); Il.Emit(OpCodes.Stloc, r);
                     var lf = Il.DefineLabel(); var end = Il.DefineLabel();
                     Il.Emit(OpCodes.Ldloc, other); Il.Emit(OpCodes.Isinst, recType); Il.Emit(OpCodes.Brfalse, lf);
-                    var eq = typeof(Rt.JObj).GetMethod("equals")!;
+                    var eq = typeof(Rt).GetMethod(nameof(Rt.Eq))!;   // Objects.equals
                     foreach (var g in getters)
                     {
+                        if (g.FieldType.IsValueType)
+                        {
+                            Il.Emit(OpCodes.Ldloc, r); Il.Emit(OpCodes.Ldfld, g); Il.Emit(OpCodes.Ldloc, other); Il.Emit(OpCodes.Castclass, recType); Il.Emit(OpCodes.Ldfld, g);
+                            if (g.FieldType == typeof(double) || g.FieldType == typeof(float)) { Il.Emit(OpCodes.Call, typeof(Rt).GetMethod(nameof(Rt.Same), new[] { g.FieldType, g.FieldType })!); Il.Emit(OpCodes.Brfalse, lf); }
+                            else Il.Emit(OpCodes.Bne_Un, lf);
+                            continue;
+                        }
                         Il.Emit(OpCodes.Ldloc, r); Il.Emit(OpCodes.Ldfld, g); BoxIfNeeded(g.FieldType);
                         Il.Emit(OpCodes.Ldloc, other); Il.Emit(OpCodes.Castclass, recType); Il.Emit(OpCodes.Ldfld, g); BoxIfNeeded(g.FieldType);
                         Il.Emit(OpCodes.Call, eq); Il.Emit(OpCodes.Brfalse, lf);
