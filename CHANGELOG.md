@@ -3,9 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). While the version is 0.x, a minor version may change the API or
 the format of translated assemblies: translate your jars again after an update (the MSBuild integration does it by itself).
 
-## Unreleased
+## 0.2.1
 
-- Thread interrupts: an interrupt that was still pending when a thread ended with an uncaught exception could end the whole process.
+Two bug fixes for programs with several threads. Translate your jars again after the update (the MSBuild integration does it by itself).
+
+- **Volatile fields** (and `set` of `AtomicInteger`, `AtomicLong`, `AtomicBoolean`, `AtomicReference`): a write is now followed by a full memory fence, as Java requires. Before, a thread could read another thread's
+  volatile field too early; locks and queues built on volatile fields could miss a wake-up and wait for ever.
+- **Thread interrupts**: an interrupt that was still pending when a thread ended with an uncaught exception could end the whole process.
   `Thread.interrupted()` clears the interrupt completely; the status is cleared after an `InterruptedException`.
 
 ## 0.2.0

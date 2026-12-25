@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="J2Net" Version="0.2.0" />
+    <PackageReference Include="J2Net" Version="0.2.1" />
     <JavaReference Include="libs/*.jar" />
   </ItemGroup>
 </Project>

@@ -10,7 +10,7 @@ A translated program can be published as one native executable, without a JIT an
     <PublishAot>true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="J2Net" Version="0.2.0" />
+    <PackageReference Include="J2Net" Version="0.2.1" />
     <JavaReference Include="libs/*.jar" />
   </ItemGroup>
 </Project>

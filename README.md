@@ -14,7 +14,7 @@ option:
 - applications that load plugins written by other people at run time.
 
 ```xml
-<PackageReference Include="J2Net" Version="0.2.0" />
+<PackageReference Include="J2Net" Version="0.2.1" />
 <JavaReference Include="libs/mylib.jar" />     <!-- translated at build time, usable from C# with completion -->
 ```
 
@@ -22,7 +22,7 @@ option:
 j2net run app.jar -- arg1 arg2         # or translate and run main(String[]) in one step
 ```
 
-*Version 0.2.0 is not on nuget.org yet: build the packages with `./pack.sh` and use the `artifacts` folder as a package
+*Version 0.2.1 is not on nuget.org yet: build the packages with `./pack.sh` and use the `artifacts` folder as a package
 source.*
 
 ---
@@ -219,7 +219,7 @@ Requirements: the .NET 10 SDK. Running the tests also needs JDK 25. Tested on Li
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="J2Net" Version="0.2.0" />
+  <PackageReference Include="J2Net" Version="0.2.1" />
   <JavaReference Include="libs/*.jar" />
 </ItemGroup>
 ```
@@ -239,7 +239,7 @@ Console.WriteLine(demo.Greeter.fib(20));
 ### On the command line
 
 ```sh
-./pack.sh && dotnet tool install --global J2Net.Tool --version 0.2.0 --add-source ./artifacts
+./pack.sh && dotnet tool install --global J2Net.Tool --version 0.2.1 --add-source ./artifacts
 
 j2net run app.jar -- hello world          # Main-Class from the manifest, or --main pkg.Main
 j2net run app.jar --lib libs/             # library jars, translated once into their own cached assemblies
