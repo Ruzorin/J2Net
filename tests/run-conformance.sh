@@ -28,7 +28,7 @@ rm -rf "$O/classes/java"
 rm -f "$O/conformance.jar"; (cd "$O/classes" && ${JB}jar --create --file "$O/conformance.jar" .)
 set +e
 
-ALL="OpsCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LineCheck@crlf LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE"
+ALL="OpsCheck InterruptCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LineCheck@crlf LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE"
 LIBJARS=$(ls "$D"/libs/*.jar 2>/dev/null | tr '\n' "$SEP" | sed "s/$SEP\$//")
 if [ -n "$LIBJARS" ]; then
   if ${JB}javac --release 25 -g -cp "$LIBJARS" -d "$O/libclasses" $(find "$C/src_libs" -name '*.java') 2>"$O/libjavac.log"; then

@@ -419,10 +419,22 @@ namespace java.lang
         public void start()
         {
             if (_t is not null) throw new IllegalStateException();
-            _t = new System.Threading.Thread(() => { _current = this; Rt.BgThread = true; try { run(); } catch (System.Exception e) { Rt.JSystem.err.println("Exception in thread \"" + _name + "\" " + Rt.Exc.J(e)); } }) { IsBackground = _daemon, Name = _name };
+            _t = new System.Threading.Thread(() => { _current = this; Rt.BgThread = true; try { run(); } catch (System.Exception e) { Died(e); } }) { IsBackground = _daemon, Name = _name };
             _t.IsBackground = _daemon; _group ??= currentThread()._group; contextClassLoader ??= currentThread().contextClassLoader;
             _t.Start();
         }
+        /// reports an uncaught exception. .NET throws a pending interrupt out of the first wait, even out of the wait for the lock of
+        /// System.err; here, at the end of the thread, nothing could catch it and the whole process would end. Java's lock waits ignore interrupts.
+        void Died(System.Exception e)
+        {
+            var text = "Exception in thread \"" + _name + "\" " + Rt.Exc.J(e);
+            // an interrupted wait in a synchronized .NET method can surface as another exception, so any failure is tried again
+            for (int n = 0; n < 1000; n++) try { TakeInterrupt(); Rt.JSystem.err.println(text); return; } catch (System.Exception) { }
+        }
+        /// a wait that ends with InterruptedException clears the interrupt status
+        internal static void Woken() { if (_current is { } t) t._interrupted = false; }
+        /// consumes an interrupt that is pending in .NET. Sleep(0) would not notice it; Sleep(1) throws at once if there is one.
+        static void TakeInterrupt() { try { System.Threading.Thread.Sleep(1); } catch (ThreadInterruptedException) { } }
         public void join() => _t?.Join();
         public void join(long ms) => _t?.Join(TimeSpan.FromMilliseconds(ms));
         public bool isAlive() => _t is { IsAlive: true };
@@ -436,11 +448,11 @@ namespace java.lang
         public long threadId() => _t?.ManagedThreadId ?? 1;
         public long getId() => threadId();
         public static Thread currentThread() => _current ??= new Thread(System.Threading.Thread.CurrentThread.Name ?? ("Thread-" + System.Threading.Thread.CurrentThread.ManagedThreadId), true);
-        public static bool interrupted() { var t = currentThread(); bool r = t._interrupted; t._interrupted = false; if (r) try { System.Threading.Thread.Sleep(0); } catch (ThreadInterruptedException) { } return r; }
+        public static bool interrupted() { var t = currentThread(); bool r = t._interrupted; t._interrupted = false; if (r) TakeInterrupt(); return r; }
         public static void sleep(long ms)
         {
             if (ms < 0) throw new IllegalArgumentException("timeout value is negative");
-            try { System.Threading.Thread.Sleep(TimeSpan.FromMilliseconds(ms)); } catch (ThreadInterruptedException) { throw new InterruptedException("sleep interrupted"); }
+            try { System.Threading.Thread.Sleep(TimeSpan.FromMilliseconds(ms)); } catch (ThreadInterruptedException) { Woken(); throw new InterruptedException("sleep interrupted"); }
         }
         public static void onSpinWait() => System.Threading.Thread.SpinWait(1);
         public static void yield() => System.Threading.Thread.Yield();
@@ -601,7 +613,7 @@ namespace J2Net
             public static string CastMessage(string from, string to) => "class " + J(from) + " cannot be cast to class " + J(to);
             public static java.lang.Throwable J(object e)
             {
-                var t = J0(e);
+                var t = J0(e); if (e is System.Threading.ThreadInterruptedException) java.lang.Thread.Woken();
                 if (StackTraces && e is System.Exception x && !ReferenceEquals(t, e) && x is not (TypeInitializationException or System.Reflection.TargetInvocationException)) t._st = Joined(x, t._st);   // from the faulting frame, not from this handler
                 return t;
             }

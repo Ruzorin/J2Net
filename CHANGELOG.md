@@ -3,6 +3,11 @@
 Versions follow [Semantic Versioning](https://semver.org). While the version is 0.x, a minor version may change the API or
 the format of translated assemblies: translate your jars again after an update (the MSBuild integration does it by itself).
 
+## Unreleased
+
+- Thread interrupts: an interrupt that was still pending when a thread ended with an uncaught exception could end the whole process.
+  `Thread.interrupted()` clears the interrupt completely; the status is cleared after an `InterruptedException`.
+
 ## 0.2.0
 
 Translate your jars again after the update, as after every minor version.
