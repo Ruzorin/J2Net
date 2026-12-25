@@ -18,7 +18,7 @@ namespace java.util.concurrent.atomic
         int _v;
         public AtomicInteger() { } public AtomicInteger(int v) { _v = v; }
         public int get() => Volatile.Read(ref _v);
-        public void set(int v) => Volatile.Write(ref _v, v);
+        public void set(int v) => Interlocked.Exchange(ref _v, v);   // a volatile write of Java: with a full fence
         public void lazySet(int v) => Volatile.Write(ref _v, v);
         public int getPlain() => _v;
         public int getAndSet(int v) => Interlocked.Exchange(ref _v, v);
@@ -42,7 +42,7 @@ namespace java.util.concurrent.atomic
         long _v;
         public AtomicLong() { } public AtomicLong(long v) { _v = v; }
         public long get() => Volatile.Read(ref _v);
-        public void set(long v) => Volatile.Write(ref _v, v);
+        public void set(long v) => Interlocked.Exchange(ref _v, v);
         public void lazySet(long v) => Volatile.Write(ref _v, v);
         public long getAndSet(long v) => Interlocked.Exchange(ref _v, v);
         public bool compareAndSet(long e, long v) => Interlocked.CompareExchange(ref _v, v, e) == e;
@@ -63,7 +63,7 @@ namespace java.util.concurrent.atomic
         int _v;
         public AtomicBoolean() { } public AtomicBoolean(bool v) { _v = v ? 1 : 0; }
         public bool get() => Volatile.Read(ref _v) != 0;
-        public void set(bool v) => Volatile.Write(ref _v, v ? 1 : 0);
+        public void set(bool v) => Interlocked.Exchange(ref _v, v ? 1 : 0);
         public void lazySet(bool v) => set(v);
         public bool getAndSet(bool v) => Interlocked.Exchange(ref _v, v ? 1 : 0) != 0;
         public bool compareAndSet(bool e, bool v) => Interlocked.CompareExchange(ref _v, v ? 1 : 0, e ? 1 : 0) == (e ? 1 : 0);
@@ -74,7 +74,7 @@ namespace java.util.concurrent.atomic
         object? _v;
         public AtomicReference() { } public AtomicReference(object? v) { _v = v; }
         public object? get() => Volatile.Read(ref _v);
-        public void set(object? v) => Volatile.Write(ref _v, v);
+        public void set(object? v) => Interlocked.Exchange(ref _v, v);
         public void lazySet(object? v) => set(v);
         public object? getAndSet(object? v) => Interlocked.Exchange(ref _v, v);
         /// Java compareAndSet compares references (==), like Interlocked.CompareExchange

@@ -45,7 +45,7 @@ public sealed partial class Translator
     public readonly SortedSet<string> ExternalRefs = new();            // owner.name desc referenced outside the jar
 
     /// bump when the translator's output changes (part of the translation cache key, fix 8)
-    public const string Version = "j2n2.3";
+    public const string Version = "j2n2.4";
     readonly PersistedAssemblyBuilder? _pab;
     readonly string _asmName;
 
@@ -1566,11 +1566,14 @@ public sealed partial class Translator
                         return SiteError(typeof(java.lang.NoSuchFieldError), "Class " + o.Replace('/', '.') + " does not have member field '" + JavaType(d) + " " + n + "'",
                             op switch { 178 => 0, 179 => 1, 180 => 1, _ => 2 }, op is 178 or 180 ? k : '\0');
                     }
-                    if (T._volatile.Contains(f)) { Il.Emit(OpCodes.Volatile); T.Feat("volatile field access"); }
+                    bool vol = T._volatile.Contains(f); if (vol) { Il.Emit(OpCodes.Volatile); T.Feat("volatile field access"); }
                     if (op == 178) { Il.Emit(OpCodes.Ldsfld, f); Push(k); }
                     else if (op == 179) { Pop(); Il.Emit(OpCodes.Stsfld, f); }
                     else if (op == 180) { Pop(); Il.Emit(OpCodes.Ldfld, f); Push(k); }
                     else { PopN(2); Il.Emit(OpCodes.Stfld, f); }
+                    // JLS 17.4: a volatile write is seen before every later volatile read of the same thread. The IL prefix only gives release order;
+                    // without the full fence a lock of the "write my flag, then read yours" kind can lose a wake-up.
+                    if (vol && (op == 179 || op == 181)) Il.Emit(OpCodes.Call, typeof(System.Threading.Interlocked).GetMethod(nameof(System.Threading.Interlocked.MemoryBarrier))!);
                     return true;
                 }
                 case 182: case 183: case 184: case 185: Invoke(op, pc); return true;

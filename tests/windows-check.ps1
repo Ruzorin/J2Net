@@ -96,7 +96,7 @@ Must "compile link API v2" (Run $javac @("--release", "25", "-encoding", "UTF-8"
 Must "compile MissCheck" (Run $javac @("-encoding", "UTF-8", "-g", "--patch-module", "java.base=$C1\src_miss\patch", "-d", $cls, "$C1\src_miss\j2net\conformance\MissCheck.java") $o) $o
 if (Test-Path "$cls\java") { Remove-Item -Recurse -Force "$cls\java" }
 $tj = Join-Path $Work "conformance.jar"; Must "jar tests" (Run $jar @("--create", "--file", $tj, "-C", $cls, ".") $o) $o
-$list = "OpsCheck InterruptCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE LocaleCheck@computer".Split(" ")
+$list = "OpsCheck InterruptCheck VolatileCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE LocaleCheck@computer".Split(" ")
 # a test whose source this version does not have is left out
 $list = @($list | Where-Object { Test-Path "$C1\src\j2net\conformance\$($_.Split('@')[0]).java" -PathType Leaf } ) + @("MissCheck")
 $list = @($list | Select-Object -Unique)

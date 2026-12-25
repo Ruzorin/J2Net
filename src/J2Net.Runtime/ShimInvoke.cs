@@ -242,7 +242,7 @@ namespace java.lang.invoke
                 switch (op)
                 {
                     case Get: return r; case GetVolatile: return Volatile.Read(ref r);
-                    case Set: r = Unsafe.As<T>(a[k])!; return null; case SetVolatile: Volatile.Write(ref r, Unsafe.As<T>(a[k])!); return null;
+                    case Set: r = Unsafe.As<T>(a[k])!; return null; case SetVolatile: Volatile.Write(ref r, Unsafe.As<T>(a[k])!); Interlocked.MemoryBarrier(); return null;
                     case Cas: return ReferenceEquals(Interlocked.CompareExchange(ref r, Unsafe.As<T>(a[k + 1])!, Unsafe.As<T>(a[k])!), a[k]);
                     case Cae: return Interlocked.CompareExchange(ref r, Unsafe.As<T>(a[k + 1])!, Unsafe.As<T>(a[k])!);
                     case Gas: return Interlocked.Exchange(ref r, Unsafe.As<T>(a[k])!);
@@ -254,7 +254,7 @@ namespace java.lang.invoke
                 switch (op)
                 {
                     case Get: return r; case GetVolatile: { var v = r; Interlocked.MemoryBarrier(); return v; }
-                    case Set: r = (T)a[k]!; return null; case SetVolatile: r = (T)a[k]!; Interlocked.MemoryBarrier(); return null;
+                    case Set: r = (T)a[k]!; return null; case SetVolatile: Interlocked.MemoryBarrier(); r = (T)a[k]!; Interlocked.MemoryBarrier(); return null;
                     case Cas: { var e = (T)a[k]!; return EqualityComparer<T>.Default.Equals(Atomic.Cas(ref r, (T)a[k + 1]!, e), e); }
                     case Cae: return Atomic.Cas(ref r, (T)a[k + 1]!, (T)a[k]!);
                     case Gas: return Atomic.Swap(ref r, (T)a[k]!);
