@@ -608,7 +608,7 @@ public sealed partial class Translator
             _meta.Add(mm);
         }
         if (loaded is null) return Publish(_meta, n => _t[n].Runtime!);
-        MetaStore.Attach(Store = new MetaStore(MetaBytes()) { Asm = loaded });
+        MetaStore.Attach(Store = new MetaStore(MetaBytes()) { Asm = loaded, Library = LibName is not null });
         return _meta.ToDictionary(c => c.Java, c => loaded.GetType(c.Net, true)!);
     }
 
@@ -654,6 +654,7 @@ public sealed partial class Translator
             Problems.Clear(); Problems.AddRange(st.Problems);
             Features.Clear(); foreach (var (k, v) in st.Features) Features[k] = v;
             ExternalRefs.Clear(); ExternalRefs.UnionWith(st.ExternalRefs);
+            st.Library = LibName is not null;
             MetaStore.Attach(st);
             return st;
         }

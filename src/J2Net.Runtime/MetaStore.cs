@@ -11,6 +11,8 @@ public sealed class MetaStore
     readonly byte[] _b; readonly int _data;
     readonly Dictionary<string, (string Net, int Off)> _idx = new(StringComparer.Ordinal);
     public Assembly Asm = null!;
+    /// a library or a JDK module (not an application): its classes are found first
+    public bool Library;
     public string Version = "";
     public List<string> Problems = new(), ExternalRefs = new();
     public SortedDictionary<string, int> Features = new();
@@ -89,7 +91,15 @@ public sealed class MetaStore
     // ------------------------------------------------------------------ registry of loaded assemblies
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, MetaStore> _stores = new();
     static MetaStore[] _all = Array.Empty<MetaStore>();
-    public static void Attach(MetaStore s) { if (_stores.TryAdd(s.Asm, s)) lock (_stores) _all = _stores.Values.ToArray(); }
+    static int _libs;
+    /// _all: libraries first, then applications, each in the order they were loaded (parent-first, like the class path of a class loader's parent)
+    public static void Attach(MetaStore s)
+    {
+        if (!_stores.TryAdd(s.Asm, s)) return;
+        lock (_stores) { var l = _all.ToList(); if (s.Library) l.Insert(_libs++, s); else l.Add(s); _all = l.ToArray(); }
+    }
+    /// a class of a library or a JDK module that is loaded
+    public static Type? FindLibrary(string java) { foreach (var s in _all) if (!s.Library) break; else if (s.TypeOf(java) is { } t) return t; return null; }
     public const string ResourceName = "j2net.meta";
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, bool> _seen = new();
     /// metadata of an assembly: attached by the translator, or embedded in a dll that a project references directly
@@ -100,7 +110,7 @@ public sealed class MetaStore
         using var r = a.GetManifestResourceStream(ResourceName);
         if (r is null) return null;
         var b = new byte[r.Length]; r.ReadExactly(b);
-        Attach(new MetaStore(b) { Asm = a });
+        Attach(new MetaStore(b) { Asm = a, Library = a.GetName().Name?.StartsWith("j2net.lib.", StringComparison.Ordinal) == true });
         return _stores[a];
     }
     static int _scanned;

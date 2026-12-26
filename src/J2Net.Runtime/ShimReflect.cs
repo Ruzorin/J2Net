@@ -367,6 +367,7 @@ namespace J2Net
             public static readonly List<string> HostPrefixes = new() { "java.", "javax." };
             public static Type? ClassForName(string name)
             {
+                if (MetaStore.FindLibrary(name.Replace('.', '/')) is { } lib) return lib;   // parent-first: an application may bring its own copy of a library class
                 lock (_lock) if (_byName.TryGetValue(name, out var t)) return t;
                 if (MetaStore.Find(name.Replace('.', '/')) is { } st) return st;
                 if (Host.LoadClass?.Invoke(name.Replace('.', '/')) is { } lt0) return lt0;

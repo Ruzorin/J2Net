@@ -5,12 +5,15 @@ the format of translated assemblies: translate your jars again after an update (
 
 ## 0.2.1
 
-Two bug fixes for programs with several threads. Translate your jars again after the update (the MSBuild integration does it by itself).
+Bug fixes. Translate your jars again after the update (the MSBuild integration does it by itself).
 
 - **Volatile fields** (and `set` of `AtomicInteger`, `AtomicLong`, `AtomicBoolean`, `AtomicReference`): a write is now followed by a full memory fence, as Java requires. Before, a thread could read another thread's
   volatile field too early; locks and queues built on volatile fields could miss a wake-up and wait for ever.
 - **Thread interrupts**: an interrupt that was still pending when a thread ended with an uncaught exception could end the whole process.
   `Thread.interrupted()` clears the interrupt completely; the status is cleared after an `InterruptedException`.
+- **Library classes come first**: when an application's jar has its own copy of a library class, `Class.forName` returns the library's class,
+  as with a class loader that asks its parent first. Before, the order of a hash table decided, and a library could get the application's
+  copy of its own class (`ClassCastException`).
 
 ## 0.2.0
 

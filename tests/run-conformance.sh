@@ -26,9 +26,20 @@ ${JB}javac --release 25 -g -d "$O/classes" $(find "$C/src_link/v2" -name '*.java
 ${JB}javac -g --patch-module java.base="$C/src_miss/patch" -d "$O/classes" "$C/src_miss/j2net/conformance/MissCheck.java"
 rm -rf "$O/classes/java"
 rm -f "$O/conformance.jar"; (cd "$O/classes" && ${JB}jar --create --file "$O/conformance.jar" .)
+# DupCheck: eight small libraries, and an application jar that brings its own copies of their classes
+rm -rf "$O/dup"; mkdir -p "$O/dup/src" "$O/dup/app"; DUPJARS=
+for i in 0 1 2 3 4 5 6 7; do
+  mkdir -p "$O/dup/src/$i" "$O/dup/$i" "$O/dup/src/copy$i"
+  for f in Shape Maker; do sed "s/dup\.l0/dup.l$i/g" "$C/src_dup/lib/$f.java" >"$O/dup/src/$i/$f.java"; done
+  sed 's/"library"/"application"/' "$O/dup/src/$i/Shape.java" >"$O/dup/src/copy$i/Shape.java"
+  ${JB}javac --release 25 -g -d "$O/dup/$i" "$O/dup/src/$i/Shape.java" "$O/dup/src/$i/Maker.java"
+  (cd "$O/dup/$i" && ${JB}jar --create --file "$O/dup/dup$i.jar" .); DUPJARS=$DUPJARS${DUPJARS:+$SEP}$O/dup/dup$i.jar
+done
+${JB}javac --release 25 -g -d "$O/dup/app" $(find "$O/dup/src" -path '*copy*' -name '*.java') "$C/src_dup/app/j2net/conformance/DupCheck.java"
+rm -f "$O/dup/app.jar"; (cd "$O/dup/app" && ${JB}jar --create --file "$O/dup/app.jar" .)
 set +e
 
-ALL="OpsCheck InterruptCheck VolatileCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LineCheck@crlf LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE"
+ALL="OpsCheck InterruptCheck VolatileCheck ExcCheck EnumCheck PatternCheck MapCheck MapFuzz ConcCheck FmtCheck LangCheck LinkCheck ReflCheck BridgeCheck TransCheck MissCheck HashFuzz ChmFuzz PqFuzz RandomFuzz WeakFuzz TreeFuzz AnnCheck FuncCheck TokenCheck SortCheck FileOpsCheck StreamCheck LineCheck LineCheck@crlf LocaleCheck@en-US LocaleCheck@tr-TR LocaleCheck@de-DE DupCheck DupCheck@again"
 LIBJARS=$(ls "$D"/libs/*.jar 2>/dev/null | tr '\n' "$SEP" | sed "s/$SEP\$//")
 if [ -n "$LIBJARS" ]; then
   if ${JB}javac --release 25 -g -cp "$LIBJARS" -d "$O/libclasses" $(find "$C/src_libs" -name '*.java') 2>"$O/libjavac.log"; then
@@ -42,10 +53,11 @@ CLS=${*:-$ALL}
 jloc() { for k in '' .format .display; do echo "-Duser.language$k=$1 -Duser.country$k=$2"; done; }
 pass=0; fail=0
 for t in $CLS; do
-  c=${t%@*}; loc=en-US; nl=lf; case $t in *@crlf) nl=crlf;; *@*) loc=${t#*@};; esac   # Class@tr-TR: with that default locale; @crlf: Windows line ends
+  c=${t%@*}; loc=en-US; nl=lf; case $t in *@crlf) nl=crlf;; *@again) ;; *@*) loc=${t#*@};; esac   # Class@tr-TR: with that default locale; @crlf: Windows line ends; @again: second start, out of the translation cache
   sep=$'\n'; [ $nl = crlf ] && sep=$'\r\n'
   jar=$O/conformance.jar; jcp=$jar; extra=()
-  case $c in GsonCheck|FastutilCheck) jar=$O/libtests.jar; jcp=$jar$SEP$LIBJARS; extra=(--lib "$LIBJARS" --cache "$O/libcache");; esac
+  case $c in GsonCheck|FastutilCheck) jar=$O/libtests.jar; jcp=$jar$SEP$LIBJARS; extra=(--lib "$LIBJARS" --cache "$O/libcache");;
+    DupCheck) jar=$O/dup/app.jar; jcp=$DUPJARS$SEP$jar; extra=(--lib "$DUPJARS" --cache "$O/dup/cache");; esac
   ${JB}java $(jloc ${loc%-*} ${loc#*-}) -Dline.separator="$sep" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$jcp" j2net.conformance.$c >"$O/$c.jvm.txt" 2>"$O/$c.jvm.err"
   jrc=$?
   J2NET_LOCALE=$loc J2NET_LINE_SEPARATOR=$nl J2NET_LIBLOG=0 $J2NET run "$jar" --main j2net.conformance.$c "${extra[@]}" >"$O/$c.net.txt" 2>"$O/$c.net.err"

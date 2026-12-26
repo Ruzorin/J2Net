@@ -107,16 +107,32 @@ if ((Test-Path $gson) -and (Test-Path $fast)) {
     Must "jar library tests" (Run $jar @("--create", "--file", $lj, "-C", $lcl, ".") $o) $o
     $list += "GsonCheck", "FastutilCheck"; $env:J2NET_LIBCACHE = Join-Path $Work "libcache"
 }
+# DupCheck: eight small libraries, and an application jar that brings its own copies of their classes; @again: second start, out of the translation cache
+if (Test-Path "$C1\src_dup\app") {
+    $dw = Join-Path $Work "dup"; New-Item -ItemType Directory -Force "$dw\app" | Out-Null; $dl = @(); $dc = @()
+    foreach ($i in 0..7) {
+        New-Item -ItemType Directory -Force "$dw\src$i", "$dw\copy$i", "$dw\c$i" | Out-Null
+        foreach ($f in "Shape", "Maker") { [IO.File]::WriteAllText("$dw\src$i\$f.java", (Text "$C1\src_dup\lib\$f.java").Replace("dup.l0", "dup.l$i"), $Utf8) }
+        [IO.File]::WriteAllText("$dw\copy$i\Shape.java", (Text "$dw\src$i\Shape.java").Replace('"library"', '"application"'), $Utf8)
+        Must "compile DupCheck library $i" (Run $javac @("--release", "25", "-encoding", "UTF-8", "-g", "-d", "$dw\c$i", "$dw\src$i\Shape.java", "$dw\src$i\Maker.java") $o) $o
+        Must "jar DupCheck library $i" (Run $jar @("--create", "--file", "$dw\dup$i.jar", "-C", "$dw\c$i", ".") $o) $o
+        $dl += "$dw\dup$i.jar"; $dc += "$dw\copy$i\Shape.java"
+    }
+    Must "compile DupCheck" (Run $javac (@("--release", "25", "-encoding", "UTF-8", "-g", "-d", "$dw\app") + $dc + @("$C1\src_dup\app\j2net\conformance\DupCheck.java")) $o) $o
+    Must "jar DupCheck" (Run $jar @("--create", "--file", "$dw\app.jar", "-C", "$dw\app", ".") $o) $o
+    $dlibs = $dl -join ";"; $list += "DupCheck", "DupCheck@again"
+}
 $same = 0; $diff = 0; $env:J2NET_LIBLOG = "0"
 # LocaleCheck@tr-TR: with that default locale; @computer: both sides take the default of this computer
 foreach ($t in $list) {
-    $n = $t.Split("@")[0]; $loc = "en-US"; if ($t.Contains("@")) { $loc = $t.Split("@")[1] }
+    $n = $t.Split("@")[0]; $loc = "en-US"; if ($t.Contains("@") -and $t -ne "DupCheck@again") { $loc = $t.Split("@")[1] }
     $a = Join-Path $Work "$($t.Replace('@', '-')).jvm.txt"; $b = Join-Path $Work "$($t.Replace('@', '-')).net.txt"; $main = "j2net.conformance.$n"
     $jl = @(); $env:J2NET_LOCALE = $null
     if ($loc -ne "computer") { $env:J2NET_LOCALE = $loc; $la, $co = $loc.Split("-")
         # Windows keeps a language for the display and another one for formats; each needs its own property
         foreach ($k in "", ".format", ".display") { $jl += "-Duser.language$k=$la"; $jl += "-Duser.country$k=$co" } }
-    if ($n -eq "GsonCheck" -or $n -eq "FastutilCheck") { $cp = "$lj;$libs"; $na = @($j2, "run", $lj, "--main", $main, "--lib", $libs) } else { $cp = $tj; $na = @($j2, "run", $tj, "--main", $main) }
+    if ($n -eq "GsonCheck" -or $n -eq "FastutilCheck") { $cp = "$lj;$libs"; $na = @($j2, "run", $lj, "--main", $main, "--lib", $libs) } elseif ($n -eq "DupCheck") { $cp = "$dlibs;$dw\app.jar"; $na = @($j2, "run", "$dw\app.jar", "--main", $main, "--lib", $dlibs, "--cache", "$dw\cache") }
+    else { $cp = $tj; $na = @($j2, "run", $tj, "--main", $main) }
     $r1 = Run $java ($jl + @("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", $cp, $main)) $a
     $r2 = Run "dotnet" $na $b
     if ($r1 -eq 0 -and $r2 -eq 0 -and (SameFile $a $b)) { $same++; Say "SAME    $t" }
